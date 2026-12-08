@@ -719,6 +719,21 @@ async function checkCode() {
   if (S.settings.auxOpen && S.aux !== "task") showAux("task");
 }
 
+// Чем вывод отличается от ожидаемого — одной фразой
+function diffHint(expected, got) {
+  const e = String(expected).split("\n"), g = String(got).split("\n");
+  if (got === "") return t("diffNothing");
+  if (g.length > e.length) return t("diffMore", { got: g.length, exp: e.length });
+  if (g.length < e.length) return t("diffLess", { got: g.length, exp: e.length });
+  for (let i = 0; i < e.length; i++) {
+    if (e[i] === g[i]) continue;
+    if (e[i].toLowerCase() === g[i].toLowerCase()) return t("diffCase", { n: i + 1 });
+    if (e[i].replace(/\s+/g, "") === g[i].replace(/\s+/g, "")) return t("diffSpaces", { n: i + 1 });
+    return t("diffLine", { n: i + 1 });
+  }
+  return "";
+}
+
 function renderChecks(r) {
   const host = $("#ppChecks");
   if (!r) { host.innerHTML = `<div class="empty">${icon("check")}<span>${esc(t("checksEmpty"))}</span></div>`; return; }
@@ -729,10 +744,17 @@ function renderChecks(r) {
     <div class="res-head ${r.passed ? "ok" : "bad"}">${icon(r.passed ? "checkCircle" : "xCircle")}${esc(r.passed ? t("passed") : t("failed"))}<span class="sub">${ok} / ${r.tests.length}</span></div>
     ${r.error ? errHtml(r.error) : ""}
     <div class="tests">${r.tests.map((x) => {
-      const hidden = x.hidden && !x.ok;
-      const body = x.ok || (x.hidden && !S.teacherUnlocked) ? (x.hidden && !x.ok ? `<div class="io"><div style="grid-column:1/-1;color:var(--muted)">${esc(lang === "kz" ? "Жасырын тест өтпеді: шекаралық жағдайларды тексер (0, теріс сандар, бос мәтін)." : "Скрытый тест не пройден: проверь крайние случаи (0, отрицательные числа, пустой текст).")}</div></div>` : "")
-        : `<div class="io">${x.input !== "" ? `<div><label>${esc(t("input"))}</label><pre>${esc(x.input)}</pre></div>` : `<div><label>${esc(t("input"))}</label><pre>—</pre></div>`}<div><label>${esc(t("expected"))}</label><pre>${esc(x.expected)}</pre></div><div><label>${esc(t("got"))}</label><pre class="diff-bad">${esc(x.got)}</pre></div></div>${errHtml(x.error)}`;
-      return `<div class="test ${x.ok ? "ok" : "bad"}"><div class="th">${icon(x.ok ? "checkCircle" : "xCircle")}${esc(t("testN", { n: x.n }))}${x.hidden ? ` <span class="hid">· ${esc(t("hiddenTest"))}</span>` : ""}</div>${hidden ? body : body}</div>`;
+      let body = "";
+      if (!x.ok && x.hidden && !S.teacherUnlocked) {
+        // скрытый тест: данных не показываем, но объясняем по делу
+        const openFailed = r.tests.some((y) => !y.hidden && !y.ok);
+        const msg = openFailed ? t("hiddenAfterOpen") : t("hiddenEdge");
+        body = `<div class="io"><div class="note">${esc(msg)}</div></div>${x.error ? errHtml(x.error) : ""}`;
+      } else if (!x.ok) {
+        const why = r.kind === "io" && !x.error ? diffHint(x.expected, x.got) : "";
+        body = `${why ? `<div class="why">${icon("info")}<span>${esc(why)}</span></div>` : ""}<div class="io"><div><label>${esc(t("input"))}</label><pre>${esc(x.input !== "" ? x.input : "—")}</pre></div><div><label>${esc(t("expected"))}</label><pre>${esc(x.expected === "" ? t("emptyOut") : x.expected)}</pre></div><div><label>${esc(t("got"))}</label><pre class="diff-bad">${esc(x.got === "" ? t("emptyOut") : x.got)}</pre></div></div>${errHtml(x.error)}`;
+      }
+      return `<div class="test ${x.ok ? "ok" : "bad"}"><div class="th">${icon(x.ok ? "checkCircle" : "xCircle")}${esc(t("testN", { n: x.n }))}${x.hidden ? ` <span class="hid">· ${esc(t("hiddenTest"))}</span>` : ""}</div>${body}</div>`;
     }).join("")}</div>
     ${r.rules && r.rules.length ? `<div class="rules"><div class="sub-h" style="font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-bottom:4px">${esc(t("rulesTitle"))}</div>${r.rules.map((x) => `<div class="rule ${x.ok ? "ok" : "bad"}">${icon(x.ok ? "checkCircle" : "xCircle")}${esc(lang === "kz" ? x.kz : x.ru)}</div>`).join("")}</div>` : ""}
   </div>`;

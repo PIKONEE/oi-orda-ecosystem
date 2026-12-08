@@ -347,6 +347,9 @@ kbd { font: 11px var(--font-code); padding: 1px 5px; border: 1px solid var(--bor
 .test .io label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 3px; text-transform: uppercase; letter-spacing: .04em; }
 .test .io pre { margin: 0; padding: 6px 8px; border-radius: var(--r-sm); background: var(--bg-side); font: 12.5px/1.5 var(--font-code); white-space: pre-wrap; word-break: break-word; max-height: 140px; overflow: auto; }
 .test .io pre.diff-bad { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--error) 50%, transparent); }
+.test .note { grid-column: 1 / -1; color: var(--muted); }
+.test .why { display: flex; align-items: center; gap: 8px; margin: 0 10px 8px; padding: 7px 10px; border-radius: var(--r-sm); background: var(--warning-soft); color: var(--text); font-size: 13px; }
+.test .why .ic { color: var(--warning); width: 15px; height: 15px; }
 .rules { margin-top: 12px; display: grid; gap: 4px; }
 .rule { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .rule .ic { width: 15px; height: 15px; } .rule.ok .ic { color: var(--success); } .rule.bad .ic { color: var(--error); }

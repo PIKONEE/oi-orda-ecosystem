@@ -97,8 +97,11 @@ def validate_module(path, ids):
                     errs.append(f"{tid}: странное правило {r}")
             if kind == "io":
                 tests = t.get("tests") or []
-                if len(tests) < 2:
-                    errs.append(f"{tid}: io — минимум 2 теста")
+                no_input = tests and all(x.get("in", "") == "" for x in tests)
+                if len(tests) < (1 if no_input else 2):
+                    errs.append(f"{tid}: io — минимум 2 теста (без ввода — 1)")
+                if no_input and len(tests) > 1 and len({x.get("out") for x in tests}) == 1:
+                    errs.append(f"{tid}: одинаковые тесты без ввода — оставь один")
                 for x in tests:
                     if not isinstance(x.get("in", ""), str) or not isinstance(x.get("out"), str):
                         errs.append(f"{tid}: тест должен иметь строки in/out")
