@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IT Lab</title>
+<style>
+  body{font-family:'Segoe UI',system-ui,sans-serif;background:#0f172a;color:#e2e8f0;margin:0;
+       display:flex;align-items:center;justify-content:center;min-height:100vh}
+  .c{max-width:640px;width:100%;padding:32px;background:#1e293b;border-radius:18px}
+  h1{margin:0 0 4px;font-size:24px} p{color:#94a3b8}
+  table{width:100%;border-collapse:collapse;margin-top:16px;font-size:14px}
+  td{padding:8px 6px;border-top:1px solid #334155} td:last-child{text-align:right;font-family:Consolas,monospace}
+  .ok{color:#22c55e}.bad{color:#ef4444}
+  pre{background:#0f172a;padding:12px;border-radius:10px;font-size:13px}
+</style>
+</head>
+<body>
+<div class="c">
+  <h1>IT Lab — каркас</h1>
+  <p>Заглушка контента: проверка оболочки ядра на школьном ПК. Сюда придёт лаборатория (план — PLAN.md).</p>
+  <table id="t"></table>
+  <pre data-allow-copy>print("Привет, IT Lab!")   ← этот блок можно выделить и скопировать</pre>
+</div>
+<script>
+  var rows = [];
+  function row(name, val, good){ rows.push('<tr><td>'+name+'</td><td class="'+(good===undefined?'':(good?'ok':'bad'))+'">'+val+'</td></tr>');
+    document.getElementById('t').innerHTML = rows.join(''); }
+  row('crossOriginIsolated (нужно для Python input/Стоп)', String(self.crossOriginIsolated), !!self.crossOriginIsolated);
+  row('SharedArrayBuffer', typeof SharedArrayBuffer !== 'undefined' ? 'есть' : 'нет', typeof SharedArrayBuffer !== 'undefined');
+  row('WebAssembly', typeof WebAssembly === 'object' ? 'есть' : 'нет', typeof WebAssembly === 'object');
+  function withCore(fn){ if(window.core && core.storage) return fn(); window.addEventListener('coreready', fn); }
+  withCore(async function(){
+    core.getStatus(function(s){ s = JSON.parse(s);
+      row('Лицензия', s.valid ? ('до ' + (s.expires_at||'').slice(0,10) + ', дней: ' + s.days_left) : s.reason, s.valid);
+      if (s.seat) row('Место в классе', s.seat); });
+    var n = parseInt(await core.storage.get('launches') || '0', 10) + 1;
+    var ok = await core.storage.set('launches', String(n));
+    row('core.storage: запусков на этом ПК', n, ok);
+  });
+</script>
+</body>
+</html>

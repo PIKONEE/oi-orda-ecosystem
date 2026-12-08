@@ -46,7 +46,7 @@ _harden_runtime_env()  # ДО импорта PySide6/QtWebEngine
 
 from PySide6.QtCore import QObject, Slot, QUrl, Qt, QTimer, QBuffer, QByteArray, QIODevice
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QApplication, QMainWindow
+from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import (
     QWebEngineSettings, QWebEngineProfile, QWebEngineUrlScheme,
@@ -58,6 +58,7 @@ from .. import config as config_mod
 from .. import licensing
 from .. import _protocol as proto
 from ..device_id import get_device_id
+from . import actions as actions_mod
 from . import common
 
 SCHEME = b"oilab"          # своя схема для защищённого контента
@@ -105,7 +106,7 @@ class ContentSchemeHandler(QWebEngineUrlSchemeHandler):
                 return
             with open(full, "rb") as f:
                 raw = f.read()
-            if raw.startswith(proto.CONTENT_MAGIC):
+            if proto.is_encrypted_content(raw):   # OLENC2 (AES-GCM) и старый OLENC1
                 key = self._key_getter()
                 if key is None:
                     job.fail(QWebEngineUrlRequestJob.Error.RequestDenied)
@@ -130,11 +131,17 @@ class ContentSchemeHandler(QWebEngineUrlSchemeHandler):
 
 
 class CoreBridge(QObject):
-    """JS-мост core.* — доступен на всех страницах продукта."""
+    """JS-мост core.* — доступен на всех страницах продукта.
+
+    Методы с результатом вызываются из JS с колбэком: core.getStatus(function(json){…}).
+    (Онлайн-активация здесь синхронная — окно может «задуматься» до 15 с;
+    основной движок webview2 делает это без блокировки.)
+    """
 
     def __init__(self, window):
         super().__init__()
         self.window = window
+        self.act = actions_mod.Actions(window.cfg)
 
     @Slot(result=str)
     def getDeviceId(self):
@@ -142,28 +149,61 @@ class CoreBridge(QObject):
 
     @Slot(result=str)
     def getStatus(self):
-        return json.dumps(licensing.get_license_status(), ensure_ascii=False)
+        return json.dumps(self.act.status(), ensure_ascii=False)
+
+    @Slot(result=str)
+    def getInfo(self):
+        return json.dumps(self.act.info(), ensure_ascii=False)
 
     @Slot(str)
     def activateKey(self, key):
-        # v4 (подписанная лицензия) или v3 (legacy-ключ) — по тому, что встроено
-        if licensing._PUBLIC_KEY is not None:
-            ok, message = licensing.activate_license(key)
-        else:
-            ok, message = licensing.activate_key(key)
-        esc = message.replace("\\", "\\\\").replace("'", "\\'")
+        r = self.act.activate(key)
+        esc = json.dumps(r["msg"], ensure_ascii=False)
         page = self.window.web_view.page()
-        if ok:
+        if r["ok"]:
             page.runJavaScript(
-                f"if(typeof onActivationSuccess==='function')onActivationSuccess('{esc}');")
-            QTimer.singleShot(1200, self.window.load_content)
+                f"if(typeof onActivationSuccess==='function')onActivationSuccess({esc});")
+            self._activated()
         else:
             page.runJavaScript(
-                f"if(typeof onActivationError==='function')onActivationError('{esc}');")
+                f"if(typeof onActivationError==='function')onActivationError({esc});")
+
+    @Slot(result=str)
+    def autoActivate(self):
+        r = self.act.auto_activate()
+        if r.get("ok"):
+            self._activated(0 if r.get("how") == "already" else 1200)
+        return json.dumps(r, ensure_ascii=False)
+
+    @Slot(result=str)
+    def saveRequest(self):
+        d = QFileDialog.getExistingDirectory(self.window, "Куда сохранить файл-запрос")
+        if not d:
+            return json.dumps({"ok": False, "msg": "", "cancelled": True})
+        return json.dumps(self.act.save_request(d), ensure_ascii=False)
+
+    @Slot(result=str)
+    def openLicenseFile(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self.window, "Файл лицензий", "", "Лицензии (*.itlic *.txt *.lic);;Все файлы (*.*)")
+        if not path:
+            return json.dumps({"ok": False, "msg": "", "cancelled": True})
+        r = self.act.import_license_file(path)
+        if r["ok"]:
+            self._activated()
+        return json.dumps(r, ensure_ascii=False)
+
+    @Slot(str, str, str, result=str)
+    def storage(self, op, key, value):
+        return json.dumps(self.act.storage(op, key, value), ensure_ascii=False)
 
     @Slot(str)
     def log(self, msg):
         logging.info("[web] %s", msg)
+
+    def _activated(self, delay=1200):
+        actions_mod.start_clock_thread()
+        QTimer.singleShot(delay, self.window.load_content)
 
 
 class MainWindow(QMainWindow):
@@ -221,6 +261,7 @@ class MainWindow(QMainWindow):
 
     def start(self):
         if self.cfg.skip_activation or licensing.is_activated():
+            actions_mod.start_clock_thread()
             self.load_content()
         else:
             self.show_activation()
@@ -231,19 +272,13 @@ def run(entry_file: str) -> int:
     base_dir = common.base_dir(entry_file)
     cfg = config_mod.load(base_dir)
 
+    rc = actions_mod.handle_cli(base_dir, cfg)   # служебные режимы (установщик и т.п.)
+    if rc is not None:
+        return rc
+
     _register_scheme()  # ДО создания QApplication
 
-    info = common.load_embedded_secret(base_dir)
-    if info is None:
-        if not cfg.skip_activation:
-            raise RuntimeError(
-                "Не найден _secret.py. Сгенерируйте: "
-                f"python -m product_core.keygen embed {cfg.product_id} > _secret.py"
-            )
-    elif info["mode"] == "v4":
-        licensing.configure_verify(info["public_key"], info["product_id"], app_name=cfg.slug)
-    else:  # v3 legacy
-        licensing.configure(info["secret"], info["product_id"], app_name=cfg.slug)
+    actions_mod.configure_licensing(base_dir, cfg)
 
     if hasattr(Qt, "AA_EnableHighDpiScaling"):
         QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)

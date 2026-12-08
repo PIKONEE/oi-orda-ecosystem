@@ -193,6 +193,14 @@ def run_pyinstaller(product_dir: Path, staging: Path, cfg: dict, ico: Path) -> P
         "--hidden-import=product_core._protocol",
         "--hidden-import=product_core.device_id",
         "--hidden-import=product_core.config",
+        # v5: код класса, отпечаток v2, машинное хранилище, core.storage
+        "--hidden-import=product_core.v5",
+        "--hidden-import=product_core.license_v5",
+        "--hidden-import=product_core.fingerprint",
+        "--hidden-import=product_core.store",
+        "--hidden-import=product_core.appdata",
+        "--hidden-import=product_core.shell.actions",
+        "--hidden-import=ssl",
         # Ed25519-проверка лицензий импортируется лениво — собираем cryptography явно
         "--hidden-import=cryptography",
         "--hidden-import=cryptography.hazmat.primitives.asymmetric.ed25519",
@@ -336,13 +344,19 @@ Name: "desktopicon"; Description: "Создать ярлык на рабочем
 [Files]
 Source: "@BUNDLE@\\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[Dirs]
+; машинное хранилище: лицензия v5, прогресс (core.storage) — общее для всех учёток ПК,
+; ученикам (без прав администратора) нужна запись. При удалении программы НЕ стирается:
+; переустановка не тратит место и не теряет прогресс.
+Name: "{commonappdata}\\Oi-Orda\\@SLUG@"; Permissions: users-modify; Flags: uninsneveruninstall
+
 [Icons]
 Name: "{group}\\{#MyAppName}"; Filename: "{app}\\{#MyAppExeName}"
 Name: "{group}\\Удалить {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\\{#MyAppName}"; Filename: "{app}\\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\\{#MyAppExeName}"; Description: "Запустить {#MyAppName}"; Flags: nowait postinstall skipifsilent
+@SETUP_ACTIVATE@Filename: "{app}\\{#MyAppExeName}"; Description: "Запустить {#MyAppName}"; Flags: nowait postinstall skipifsilent
 @WEBVIEW2_CHECK@
 """
 
@@ -379,6 +393,18 @@ end;
 """
 
 
+# Активация «кодом класса» прямо при установке (тихо, без окна):
+#   • /CLASSKEY=XXXX-… в командной строке или class.key рядом с Setup.exe → онлайн;
+#   • class.itlic рядом с Setup.exe → установка лицензии из пакета (без интернета);
+#   • не вышло → файл-запрос <ПК>.itreq в папку requests рядом с Setup.exe (на флешку).
+# "{src}\." — чтобы завершающий "\" у корня флешки (E:\) не экранировал кавычку.
+_SETUP_ACTIVATE_RUN = (
+    'Filename: "{app}\\{#MyAppExeName}"; '
+    'Parameters: "--setup-activate --src ""{src}\\."" --class-key ""{param:CLASSKEY|}"""; '
+    'StatusMsg: "Активация…"; Flags: runhidden waituntilterminated\n'
+)
+
+
 def make_installer(product_dir: Path, bundle: Path, cfg: dict, ico: Path):
     """Собирает Setup.exe через Inno Setup. Возвращает путь или None."""
     iscc = _find_iscc()
@@ -402,6 +428,9 @@ def make_installer(product_dir: Path, bundle: Path, cfg: dict, ico: Path):
                 .replace("@OUTBASE@", out_base)
                 .replace("@SETUPICON@", setup_icon)
                 .replace("@BUNDLE@", str(bundle))
+                .replace("@SLUG@", slug)
+                .replace("@SETUP_ACTIVATE@", _SETUP_ACTIVATE_RUN if cfg.get("activation", {})
+                         .get("class_code") else "")
                 .replace("@WEBVIEW2_CHECK@",
                          _WV2_CODE if (cfg.get("engine", "webview2") or "webview2").lower() != "qt"
                          else ""))

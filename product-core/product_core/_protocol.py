@@ -225,6 +225,16 @@ def encrypt_content(data: bytes, content_key: bytes) -> bytes:
     return CONTENT_MAGIC2 + nonce + AESGCM(content_key).encrypt(nonce, data, None)
 
 
+def is_encrypted_content(raw: bytes) -> bool:
+    """Файл контента зашифрован (любым из поддерживаемых форматов)?
+
+    ВАЖНО: оболочки обязаны проверять ИМЕННО это, а не один маркер. Раньше они
+    проверяли только OLENC1, а сборка пишет OLENC2 → шифртекст отдавался в окно
+    как есть (вместо страницы — «мусор»).
+    """
+    return raw.startswith(CONTENT_MAGIC2) or raw.startswith(CONTENT_MAGIC)
+
+
 def decrypt_content(raw: bytes, content_key: bytes):
     """OLENC2 — AES-GCM; OLENC1 — старый keystream (совместимость); без маркера — plaintext (dev)."""
     if raw.startswith(CONTENT_MAGIC2):
@@ -243,6 +253,10 @@ def decrypt_content(raw: bytes, content_key: bytes):
 # ─── Короткий ключ активации (симметричный, 20 символов) ───
 # Формат: base32( variant(1) + client(2) + months(1) + HMAC(content_key, payload+device_id)[:8] )
 #         = 12 байт → 20 символов → XXXXX-XXXXX-XXXXX-XXXXX, привязан к устройству.
+# ⚠ УСТАРЕЛО, НЕ ИСПОЛЬЗОВАТЬ: секрет MAC = ключ контента. Чтобы проверить такой
+#   ключ, приложению нужен ключ контента В СБОРКЕ → кто его извлёк, тот печатает
+#   ключи и расшифровывает контент. Оболочки v4/v5 такие ключи не принимают.
+#   Для массовой активации — код класса (v5, product_core/v5.py).
 # Секрет MAC = content_key (встроен в приложение). product_id не кодируется:
 # у каждого продукта свой content_key, поэтому чужой ключ не подойдёт.
 

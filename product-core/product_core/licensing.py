@@ -17,6 +17,8 @@ import sys
 from datetime import datetime, timedelta
 
 from . import _protocol as proto
+from . import license_v5
+from . import v5 as _v5
 from .device_id import get_device_id
 
 # ─── Конфигурация продукта (устанавливается через configure*) ───
@@ -46,12 +48,19 @@ def configure_obfuscated(mask: list[int], kdata: list[int], product_id: int,
 
 
 def configure_verify(public_key: bytes, product_id: int,
-                     app_name: str = "ProductCore") -> None:
-    """v4: настраивает проверку лицензий по ПУБЛИЧНОМУ ключу Ed25519."""
+                     app_name: str = "ProductCore", server_url: str = "",
+                     app_version: str = "") -> None:
+    """v4 + v5: настраивает проверку лицензий по ПУБЛИЧНОМУ (корневому) ключу Ed25519.
+
+    Тот же корневой ключ проверяет и v4-лицензии (подписаны им напрямую), и v5
+    (подписаны ключом сервера, заверенным этим корнем). server_url — сервер
+    онлайн-активации «кодом класса» (product.json → activation.server).
+    """
     global _PUBLIC_KEY, _PRODUCT_ID, _APP_NAME
     _PUBLIC_KEY = public_key
     _PRODUCT_ID = product_id
     _APP_NAME = app_name
+    license_v5.configure(public_key, product_id, app_name, server_url, app_version)
 
 
 def _ensure_configured() -> None:
@@ -197,7 +206,19 @@ def activate_license(license_str: str) -> tuple:
 # ─── Проверка статуса ───
 
 def get_license_status() -> dict:
+    """Статус лицензии: v5 (код класса), иначе v4/v3 (лицензия под Device ID)."""
     _ensure_configured()
+    if license_v5.configured():
+        st5 = license_v5.status()
+        if st5["valid"] or license_v5.has_license_file():
+            return st5
+    st = _legacy_status()
+    st.setdefault("code", "ok" if st["valid"] else "none")
+    st.setdefault("version", 4)
+    return st
+
+
+def _legacy_status() -> dict:
     result = {"valid": False, "reason": "Лицензия не найдена",
               "variant_id": None, "expires_at": None, "days_left": None}
 
@@ -280,7 +301,39 @@ def get_license_status() -> dict:
 
 def get_content_key() -> bytes | None:
     """Ключ расшифровки контента из активной лицензии (None, если не активировано)."""
+    if license_v5.configured():
+        k = license_v5.content_key()
+        if k:
+            return k
     return _CONTENT_KEY
+
+
+def activate_any(text: str) -> tuple:
+    """Единая точка активации для экрана активации. Понимает:
+        • код класса XXXX-XXXX-XXXX-XXXX-XXXX-XXXX → онлайн-активация (v5);
+        • лицензию OL5-…  или содержимое пакета .itlic → v5;
+        • лицензию OL1-…  (под Device ID) → v4;
+        • 24-символьный ключ v3 (старые сборки).
+    Возвращает (ok, сообщение).
+    """
+    t = (text or "").strip()
+    if not t:
+        return False, "Введите код класса или лицензию"
+    if license_v5.configured():
+        if t.lstrip().startswith("{") or "OL5-" in t:
+            if "OL5-" in t and t.count("OL5-") == 1 and not t.startswith("{"):
+                return license_v5.install_license(t)
+            return license_v5.install_from_bundle(t)
+        if _v5.is_class_code(t):
+            ok, msg, _err = license_v5.activate_online(t)
+            return ok, msg
+    if _PUBLIC_KEY is not None and t.upper().startswith(proto.LICENSE_PREFIX):
+        return activate_license(t)
+    if _PRODUCT_SECRET is not None:
+        return activate_key(t)
+    if _PUBLIC_KEY is not None:
+        return activate_license(t)
+    return False, "Неверный формат кода"
 
 
 def is_activated() -> bool:

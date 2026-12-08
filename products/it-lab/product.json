@@ -1,0 +1,36 @@
+{
+  "product_id": 9,
+  "slug": "it-lab",
+  "name": "IT Lab — Лаборатория программирования",
+  "version": "0.1.0",
+  "publisher": "Oi-Orda",
+  "engine": "webview2",
+
+  "content_dir": "content",
+  "entry_html": "index.html",
+  "icon": "assets/icon.svg",
+
+  "variants": [
+    {"id": 0, "slug": "python", "name": "Python"}
+  ],
+
+  "window": {
+    "title": "IT Lab — Oi-Orda",
+    "fullscreen": false
+  },
+
+  "activation": {
+    "class_code": true,
+    "server": ""
+  },
+
+  "web": {
+    "cross_origin_isolation": true
+  },
+
+  "security": {
+    "anti_copy": true,
+    "flag_secure": true,
+    "skip_activation": false
+  }
+}

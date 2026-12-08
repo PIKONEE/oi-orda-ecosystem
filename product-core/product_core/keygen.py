@@ -24,6 +24,15 @@ v4 = асимметричная подпись Ed25519:
 
     python -m product_core.keygen list [--product <id>]
         Показать выданные лицензии.
+
+    python -m product_core.keygen server-keys <product_id> [<product_id> …] \
+            [--years 1] [-o server.keys]
+        v5: выпустить ключ СЕРВЕРА активации (код класса). Новый Ed25519-ключ сервера
+        заверяется сертификатом от корневого ключа (ecosystem.keys) на N лет; в файл
+        кладутся ключи контента указанных продуктов. Файл — только на сервер
+        активации (и в бэкап). Корневой ключ на сервер НЕ попадает.
+        Утечка server.keys: выпустите новый (старый сертификат истечёт сам) и
+        добавьте старый kid в список отзыва в следующей версии продукта.
 """
 
 import argparse
@@ -31,9 +40,11 @@ import json
 import os
 import sqlite3
 import sys
+import time
 from datetime import datetime
 
 from . import _protocol as proto
+from . import v5
 
 _DIR = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(_DIR)
@@ -151,7 +162,37 @@ def cmd_genlicense(args):
     print()
 
 
+def cmd_server_keys(args):
+    ks = load_keystore()
+    root_priv = bytes.fromhex(ks["ed25519_priv"])
+    content_master = bytes.fromhex(ks["content_master"])
+    for pid in args.product_ids:
+        if not (0 <= pid <= 255):
+            print("❌ product_id должен быть 0–255"); sys.exit(1)
+    if os.path.exists(args.output) and not args.force:
+        print(f"⚠️  {args.output} уже существует. Добавьте --force для перезаписи."); sys.exit(1)
+    spriv, spub = v5.ed_keypair()
+    nbf = int(time.time()) - 86400
+    naf = nbf + int(args.years * 365.25 * 86400)
+    cert = v5.make_cert(root_priv, spub, args.product_ids, nbf, naf)
+    out = {
+        "version": 1, "server_priv": spriv.hex(), "cert": cert,
+        "content_keys": {str(p): proto.derive_content_key(content_master, p).hex()
+                         for p in args.product_ids},
+        "created": datetime.now().isoformat(timespec="seconds"),
+    }
+    with open(args.output, "w", encoding="utf-8") as f:
+        json.dump(out, f, indent=2)
+    print(f"✅ Ключи сервера активации: {args.output}")
+    print(f"   kid={cert['kid']}  продукты={cert['pids']}  "
+          f"действует до {datetime.fromtimestamp(naf):%d.%m.%Y}")
+    print("   ⚠️  Только на сервер активации + бэкап. НЕ коммитить. Корневого ключа внутри нет.")
+
+
 def cmd_genshort(args):
+    print("⚠️  УСТАРЕЛО: короткие ключи проверяются ключом контента, который пришлось бы")
+    print("   класть в сборку (тогда его можно извлечь). Оболочки v4/v5 их не принимают.")
+    print("   Для массовой активации используйте код класса (activation-server).")
     if not (0 <= args.variant_id <= 255):
         print("❌ variant_id должен быть 0–255"); sys.exit(1)
     if not (0 <= args.client_id <= 65535):
@@ -237,7 +278,7 @@ def main():
     g.add_argument("--months", type=int, default=12)
     g.add_argument("--note", default="")
 
-    gs = sub.add_parser("genshort", help="Выпустить короткий ключ (20 символов, симметричный)")
+    gs = sub.add_parser("genshort", help="(устарело) короткий ключ — не использовать")
     gs.add_argument("product_id", type=int)
     gs.add_argument("variant_id", type=int)
     gs.add_argument("client_id", type=int)
@@ -249,12 +290,19 @@ def main():
     v.add_argument("license")
     v.add_argument("--device", required=True)
 
+    sk = sub.add_parser("server-keys", help="v5: ключ сервера активации + сертификат от корня")
+    sk.add_argument("product_ids", type=int, nargs="+")
+    sk.add_argument("--years", type=float, default=1.0)
+    sk.add_argument("-o", "--output", default="server.keys")
+    sk.add_argument("--force", action="store_true")
+
     l = sub.add_parser("list", help="Показать выданные лицензии")
     l.add_argument("--product", type=int, default=None)
 
     args = ap.parse_args()
     cmds = {"init": cmd_init, "embed": cmd_embed, "genlicense": cmd_genlicense,
-            "genshort": cmd_genshort, "verify": cmd_verify, "list": cmd_list}
+            "genshort": cmd_genshort, "verify": cmd_verify, "list": cmd_list,
+            "server-keys": cmd_server_keys}
     if args.command in cmds:
         cmds[args.command](args)
     else:

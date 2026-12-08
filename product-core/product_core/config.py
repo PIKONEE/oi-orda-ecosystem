@@ -103,6 +103,31 @@ class ProductConfig:
     def skip_activation(self) -> bool:
         return bool(self.security.get("skip_activation", False))
 
+    # ── активация (v5: код класса) ──
+    @property
+    def activation(self) -> dict:
+        return self._d.get("activation", {})
+
+    @property
+    def activation_server(self) -> str:
+        """URL сервера онлайн-активации, напр. https://activate.oi-orda.kz ('' — нет)."""
+        return str(self.activation.get("server", "") or "")
+
+    @property
+    def class_activation(self) -> bool:
+        """Включена ли активация кодом класса (v5) — экран, установщик, флешка."""
+        return bool(self.activation.get("class_code", False))
+
+    # ── веб-движок ──
+    @property
+    def web(self) -> dict:
+        return self._d.get("web", {})
+
+    @property
+    def cross_origin_isolation(self) -> bool:
+        """COOP/COEP-заголовки → SharedArrayBuffer (нужно, напр., для Pyodide input())."""
+        return bool(self.web.get("cross_origin_isolation", False))
+
     def raw(self) -> dict:
         return dict(self._d)
 

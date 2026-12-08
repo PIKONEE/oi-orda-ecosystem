@@ -11,16 +11,24 @@ import sys
 # JS, отключающий выделение/копирование/контекстное меню (кроме полей ввода).
 ANTI_COPY_JS = """
 (function(){
+  // Разрешено: поля ввода, редакторы кода (contenteditable — CodeMirror и т.п.)
+  // и всё внутри [data-allow-copy]. Остальной контент не выделяется и не копируется.
+  function ok(t){ if(!t) return false; if(t.nodeType!==1) t=t.parentElement; if(!t) return false;
+    var n=t.tagName; return n==='INPUT'||n==='TEXTAREA'||t.isContentEditable||
+      !!(t.closest&&t.closest('[data-allow-copy],[contenteditable]')); }
   var s=document.createElement('style');
   s.textContent='*{-webkit-user-select:none!important;user-select:none!important;'
     +'-webkit-touch-callout:none!important;}::selection{background:transparent!important;}'
-    +'input,textarea{-webkit-user-select:text!important;user-select:text!important;}';
+    +'input,textarea,[contenteditable],[contenteditable] *,[data-allow-copy],[data-allow-copy] *'
+    +'{-webkit-user-select:text!important;user-select:text!important;}'
+    +'input::selection,textarea::selection,[contenteditable] ::selection,[data-allow-copy] ::selection'
+    +'{background:#b4d5fe!important;}';
   document.head.appendChild(s);
-  ['copy','cut','dragstart'].forEach(function(ev){
-    document.addEventListener(ev,function(e){e.preventDefault();},true);});
-  document.addEventListener('contextmenu',function(e){e.preventDefault();},true);
-  document.addEventListener('selectstart',function(e){
-    var t=e.target.tagName; if(t==='INPUT'||t==='TEXTAREA')return; e.preventDefault();},true);
+  ['copy','cut'].forEach(function(ev){
+    document.addEventListener(ev,function(e){ if(!ok(document.activeElement)&&!ok(e.target)) e.preventDefault();},true);});
+  document.addEventListener('dragstart',function(e){ if(!ok(e.target)) e.preventDefault();},true);
+  document.addEventListener('contextmenu',function(e){ if(!ok(e.target)) e.preventDefault();},true);
+  document.addEventListener('selectstart',function(e){ if(!ok(e.target)) e.preventDefault();},true);
 })();
 """
 

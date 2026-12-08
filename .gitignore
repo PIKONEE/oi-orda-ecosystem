@@ -4,6 +4,11 @@
 **/keys.db
 **/master.key
 **/license.dat
+**/server.keys
+**/activation.db
+**/*.itlic
+**/*.itreq
+**/class.key
 
 # === Сборки и кэш ===
 **/builds/

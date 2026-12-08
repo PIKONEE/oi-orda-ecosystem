@@ -1,6 +1,7 @@
 # Секреты — НИКОГДА не коммитить!
 master.key
 ecosystem.keys
+server.keys
 _secret.py
 *.iss
 

@@ -7,123 +7,298 @@
 <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
 <style>
   :root{--bg1:#0f172a;--bg2:#1e293b;--accent:#6366f1;--accent2:#8b5cf6;
-        --ok:#22c55e;--err:#ef4444;--muted:#94a3b8;}
+        --ok:#22c55e;--err:#ef4444;--warn:#f59e0b;--muted:#94a3b8;--line:rgba(255,255,255,.08);}
   *{box-sizing:border-box;margin:0;padding:0;-webkit-user-select:none;user-select:none;}
   html,body{height:100%;}
   body{font-family:'Segoe UI',Inter,system-ui,sans-serif;color:#e2e8f0;
        background:radial-gradient(1200px 600px at 50% -10%,#33406b,transparent),
                   linear-gradient(160deg,var(--bg1),var(--bg2));
        display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px;}
-  .card{width:100%;max-width:520px;background:rgba(255,255,255,.04);
-        border:1px solid rgba(255,255,255,.08);border-radius:20px;padding:40px;
-        box-shadow:0 30px 80px rgba(0,0,0,.45);backdrop-filter:blur(8px);}
-  .logo{width:56px;height:56px;border-radius:16px;margin:0 auto 18px;
+  .card{width:100%;max-width:560px;background:rgba(255,255,255,.04);border:1px solid var(--line);
+        border-radius:20px;padding:36px 40px 28px;box-shadow:0 30px 80px rgba(0,0,0,.45);
+        backdrop-filter:blur(8px);position:relative;}
+  .lang{position:absolute;top:16px;right:16px;display:flex;gap:4px;}
+  .lang button{background:transparent;border:1px solid var(--line);color:var(--muted);
+        border-radius:8px;padding:4px 9px;font-size:12px;cursor:pointer;width:auto;margin:0;}
+  .lang button.on{color:#fff;border-color:var(--accent);}
+  .logo{width:56px;height:56px;border-radius:16px;margin:0 auto 16px;
         background:linear-gradient(135deg,var(--accent),var(--accent2));
         display:flex;align-items:center;justify-content:center;font-size:28px;}
-  h1{font-size:22px;text-align:center;font-weight:700;margin-bottom:6px;}
-  .sub{text-align:center;color:var(--muted);font-size:14px;margin-bottom:26px;}
+  h1{font-size:22px;text-align:center;font-weight:700;margin-bottom:4px;}
+  .sub{text-align:center;color:var(--muted);font-size:14px;margin-bottom:22px;}
+  .tabs{display:flex;gap:6px;background:rgba(0,0,0,.2);border-radius:12px;padding:4px;margin-bottom:20px;}
+  .tabs button{flex:1;margin:0;padding:9px 6px;font-size:13px;font-weight:600;border-radius:9px;
+        background:transparent;color:var(--muted);}
+  .tabs button.on{background:rgba(255,255,255,.08);color:#fff;}
+  .pane{display:none;} .pane.on{display:block;}
   label{display:block;font-size:12px;color:var(--muted);margin:0 0 8px 2px;
         text-transform:uppercase;letter-spacing:.5px;}
-  textarea{width:100%;height:92px;padding:14px 16px;font-size:13px;line-height:1.5;
-        border-radius:12px;border:1px solid rgba(255,255,255,.12);resize:none;
-        background:rgba(0,0,0,.25);color:#fff;outline:none;
-        font-family:'Consolas',monospace;word-break:break-all;
+  input.code{width:100%;padding:14px 16px;font-size:19px;letter-spacing:2px;text-align:center;
+        border-radius:12px;border:1px solid rgba(255,255,255,.12);background:rgba(0,0,0,.25);
+        color:#fff;outline:none;font-family:'Consolas',monospace;
         -webkit-user-select:text;user-select:text;transition:border .2s;}
-  textarea:focus{border-color:var(--accent);}
-  button{width:100%;margin-top:18px;padding:15px;font-size:16px;font-weight:600;
-         border:none;border-radius:12px;cursor:pointer;color:#fff;
+  textarea{width:100%;height:92px;padding:12px 14px;font-size:12px;line-height:1.5;
+        border-radius:12px;border:1px solid rgba(255,255,255,.12);resize:none;
+        background:rgba(0,0,0,.25);color:#fff;outline:none;font-family:'Consolas',monospace;
+        word-break:break-all;-webkit-user-select:text;user-select:text;}
+  input.code:focus,textarea:focus{border-color:var(--accent);}
+  button{width:100%;margin-top:14px;padding:14px;font-size:15px;font-weight:600;border:none;
+         border-radius:12px;cursor:pointer;color:#fff;
          background:linear-gradient(135deg,var(--accent),var(--accent2));transition:filter .2s;}
+  button.sec{background:rgba(255,255,255,.07);border:1px solid var(--line);font-weight:500;}
   button:hover{filter:brightness(1.1);}
-  button:disabled{opacity:.6;cursor:not-allowed;}
-  .msg{margin-top:16px;text-align:center;font-size:14px;min-height:20px;}
-  .msg.ok{color:var(--ok);} .msg.err{color:var(--err);}
-  .device{margin-top:28px;padding-top:20px;border-top:1px solid rgba(255,255,255,.08);
-          text-align:center;}
-  .device .lbl{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;}
-  .device .val{margin-top:8px;font-family:'Consolas',monospace;font-size:20px;
-               letter-spacing:3px;color:#fff;-webkit-user-select:text;user-select:text;}
-  .hint{margin-top:10px;font-size:12px;color:var(--muted);line-height:1.5;}
+  button:disabled{opacity:.55;cursor:not-allowed;}
+  .step{display:flex;gap:12px;margin-top:16px;align-items:flex-start;}
+  .step:first-child{margin-top:0;}
+  .num{flex:0 0 26px;height:26px;border-radius:50%;background:rgba(99,102,241,.25);
+       color:#c7d2fe;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;}
+  .step p{font-size:13px;line-height:1.5;color:#cbd5e1;}
+  .step button{margin-top:8px;padding:10px;font-size:14px;}
+  .note{font-size:12px;color:var(--muted);line-height:1.5;margin-top:12px;text-align:center;}
+  .msg{margin-top:14px;text-align:center;font-size:14px;min-height:20px;line-height:1.45;}
+  .msg.ok{color:var(--ok);} .msg.err{color:var(--err);} .msg.warn{color:var(--warn);}
+  .spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.25);
+        border-top-color:#fff;border-radius:50%;animation:r .8s linear infinite;vertical-align:-2px;margin-right:8px;}
+  @keyframes r{to{transform:rotate(360deg)}}
+  .device{margin-top:22px;padding-top:16px;border-top:1px solid var(--line);text-align:center;}
+  .device .lbl{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;}
+  .device .val{margin-top:6px;font-family:'Consolas',monospace;font-size:18px;letter-spacing:3px;
+               color:#fff;-webkit-user-select:text;user-select:text;}
+  .device .hint{margin-top:6px;font-size:12px;color:var(--muted);}
+  .hidden{display:none!important;}
 </style>
 </head>
 <body>
-  <div class="card">
-    <div class="logo">🔑</div>
-    <h1>Активация продукта</h1>
-    <p class="sub">Вставьте лицензию для этого устройства</p>
+<div class="card">
+  <div class="lang"><button data-l="ru" class="on">RU</button><button data-l="kz">KZ</button></div>
+  <div class="logo">🔑</div>
+  <h1 data-t="title">Активация программы</h1>
+  <p class="sub" id="sub" data-t="sub">Введите код класса, который выдал поставщик</p>
 
-    <label for="key">Ключ активации</label>
-    <textarea id="key" placeholder="XXXXX-XXXXX-XXXXX-XXXXX   или   OL1-…"
-              autocomplete="off" spellcheck="false"></textarea>
-    <button id="btn">Активировать</button>
-    <div id="msg" class="msg"></div>
-
-    <div class="device">
-      <div class="lbl">ID этого устройства</div>
-      <div id="deviceId" class="val">…</div>
-      <div class="hint">Сообщите этот ID при покупке — лицензия выдаётся под конкретное устройство.</div>
-    </div>
+  <div class="tabs" id="tabs">
+    <button data-p="code" class="on" data-t="tabCode">Код класса</button>
+    <button data-p="offline" data-t="tabOffline">Без интернета</button>
+    <button data-p="lic" data-t="tabLic">Лицензия</button>
   </div>
 
+  <!-- 1. Код класса (онлайн, один раз) -->
+  <div class="pane on" id="p-code">
+    <label for="code" data-t="codeLbl">Код класса</label>
+    <input id="code" class="code" maxlength="29" autocomplete="off" spellcheck="false"
+           placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX">
+    <button id="btnCode" data-t="activate">Активировать</button>
+    <p class="note" data-t="onceNote">Интернет нужен только один раз — дальше программа работает без него до конца срока.</p>
+  </div>
+
+  <!-- 2. Без интернета: файл-запрос → пакет лицензий class.itlic -->
+  <div class="pane" id="p-offline">
+    <div class="step"><div class="num">1</div><div>
+      <p data-t="s1">Сохраните файл-запрос этого компьютера на флешку (папка <b>requests</b>).</p>
+      <button class="sec" id="btnReq" data-t="saveReq">Сохранить файл-запрос</button></div></div>
+    <div class="step"><div class="num">2</div><div>
+      <p data-t="s2">Отправьте папку requests поставщику или загрузите её на сайте активации — получите один файл <b>class.itlic</b> на весь класс.</p></div></div>
+    <div class="step"><div class="num">3</div><div>
+      <p data-t="s3">Вставьте флешку с class.itlic и нажмите «Проверить флешку» (или выберите файл).</p>
+      <button id="btnScan" data-t="scan">Проверить флешку</button>
+      <button class="sec" id="btnFile" data-t="pickFile">Выбрать файл лицензий…</button></div></div>
+  </div>
+
+  <!-- 3. Лицензия вручную (поддержка / старые лицензии под Device ID) -->
+  <div class="pane" id="p-lic">
+    <label for="key" data-t="licLbl">Лицензия</label>
+    <textarea id="key" autocomplete="off" spellcheck="false" placeholder="OL5-…   /   OL1-…"></textarea>
+    <button id="btnLic" data-t="activate">Активировать</button>
+  </div>
+
+  <div id="msg" class="msg"></div>
+
+  <div class="device">
+    <div class="lbl" id="devLbl" data-t="devCode">Код устройства</div>
+    <div id="deviceId" class="val">…</div>
+    <div class="hint" id="devHint" data-t="devHint">Сообщите этот код в поддержку, если возникнут вопросы.</div>
+  </div>
+</div>
+
 <script>
-  var core = null;
-  var input = document.getElementById('key');
-  var btn = document.getElementById('btn');
-  var msg = document.getElementById('msg');
-
-  function setMsg(text, cls){ msg.textContent = text; msg.className = 'msg ' + (cls||''); }
-
-  input.addEventListener('keydown', function(e){
-    if(e.key === 'Enter' && (e.ctrlKey || !e.shiftKey)) { e.preventDefault(); activate(); }
+(function(){
+  var T = {
+    ru:{title:'Активация программы',sub:'Введите код класса, который выдал поставщик',
+        subLegacy:'Вставьте лицензию для этого устройства',
+        tabCode:'Код класса',tabOffline:'Без интернета',tabLic:'Лицензия',codeLbl:'Код класса',
+        activate:'Активировать',onceNote:'Интернет нужен только один раз — дальше программа работает без него до конца срока.',
+        s1:'Сохраните файл-запрос этого компьютера на флешку (папка <b>requests</b>).',
+        saveReq:'Сохранить файл-запрос',
+        s2:'Отправьте папку requests поставщику или загрузите её на сайте активации — получите один файл <b>class.itlic</b> на весь класс.',
+        s3:'Вставьте флешку с class.itlic и нажмите «Проверить флешку» (или выберите файл).',
+        scan:'Проверить флешку',pickFile:'Выбрать файл лицензий…',licLbl:'Лицензия',
+        devCode:'Код устройства',devId:'ID устройства',
+        devHint:'Сообщите этот код в поддержку, если возникнут вопросы.',
+        devHintLegacy:'Сообщите этот ID при покупке — лицензия выдаётся под конкретное устройство.',
+        checking:'Проверка…',searching:'Ищем лицензию на флешке и сохранённый код класса…',
+        badCode:'Код класса — 24 символа (6 групп по 4)',emptyLic:'Вставьте лицензию',
+        notFound:'Лицензия для этого компьютера на флешке не найдена',
+        bridge:'Подождите секунду…',saved:'Файл-запрос сохранён',
+        clock:'На компьютере неверная дата. Установите правильную дату и время и перезапустите программу.',
+        expired:'Срок действия лицензии истёк. Введите новый код класса для продления.'},
+    kz:{title:'Бағдарламаны белсендіру',sub:'Жеткізуші берген сынып кодын енгізіңіз',
+        subLegacy:'Осы құрылғыға арналған лицензияны қойыңыз',
+        tabCode:'Сынып коды',tabOffline:'Интернетсіз',tabLic:'Лицензия',codeLbl:'Сынып коды',
+        activate:'Белсендіру',onceNote:'Интернет тек бір рет қажет — одан әрі бағдарлама мерзім соңына дейін онсыз жұмыс істейді.',
+        s1:'Осы компьютердің сұраныс файлын флешкаға сақтаңыз (<b>requests</b> қалтасы).',
+        saveReq:'Сұраныс файлын сақтау',
+        s2:'requests қалтасын жеткізушіге жіберіңіз немесе белсендіру сайтына жүктеңіз — бүкіл сыныпқа бір <b>class.itlic</b> файлын аласыз.',
+        s3:'class.itlic бар флешканы салып, «Флешканы тексеру» батырмасын басыңыз (немесе файлды таңдаңыз).',
+        scan:'Флешканы тексеру',pickFile:'Лицензия файлын таңдау…',licLbl:'Лицензия',
+        devCode:'Құрылғы коды',devId:'Құрылғы ID',
+        devHint:'Сұрақ туындаса, осы кодты қолдау қызметіне хабарлаңыз.',
+        devHintLegacy:'Сатып алғанда осы ID-ді хабарлаңыз — лицензия нақты құрылғыға беріледі.',
+        checking:'Тексерілуде…',searching:'Флешкадағы лицензия мен сақталған сынып коды ізделуде…',
+        badCode:'Сынып коды — 24 таңба (4 таңбадан 6 топ)',emptyLic:'Лицензияны қойыңыз',
+        notFound:'Флешкадан осы компьютерге арналған лицензия табылмады',
+        bridge:'Бір секунд күте тұрыңыз…',saved:'Сұраныс файлы сақталды',
+        clock:'Компьютердегі күн қате. Дұрыс күн мен уақытты орнатып, бағдарламаны қайта іске қосыңыз.',
+        expired:'Лицензия мерзімі аяқталды. Ұзарту үшін жаңа сынып кодын енгізіңіз.'}
+  };
+  var lang = 'ru', legacy = false, busy = false;
+  try{ lang = localStorage.getItem('oi-lang') || 'ru'; }catch(e){}
+  function t(k){ return (T[lang]&&T[lang][k]) || T.ru[k] || k; }
+  function $(id){ return document.getElementById(id); }
+  function applyLang(){
+    document.documentElement.lang = lang === 'kz' ? 'kk' : 'ru';
+    document.querySelectorAll('[data-t]').forEach(function(el){ el.innerHTML = t(el.getAttribute('data-t')); });
+    if(legacy){ $('sub').innerHTML = t('subLegacy'); $('devLbl').innerHTML = t('devId'); $('devHint').innerHTML = t('devHintLegacy'); }
+    document.querySelectorAll('.lang button').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-l') === lang); });
+  }
+  document.querySelectorAll('.lang button').forEach(function(b){
+    b.addEventListener('click', function(){ lang = b.getAttribute('data-l'); try{localStorage.setItem('oi-lang',lang);}catch(e){} applyLang(); });
   });
 
-  // Авто-форматирование короткого ключа: ВЕРХНИЙ регистр, дефис каждые 5 символов (20 макс).
-  // Длинную лицензию OL1-… не трогаем.
-  input.addEventListener('input', function(){
-    if(/^OL1/i.test((input.value||'').replace(/\s/g,''))) return;
-    var c = input.value.toUpperCase().replace(/[^A-Z2-7]/g,'').slice(0,20);
-    input.value = c.replace(/(.{5})(?=.)/g,'$1-');
+  function setMsg(text, cls, spin){
+    var m = $('msg'); m.className = 'msg ' + (cls||'');
+    m.innerHTML = (spin ? '<span class="spin"></span>' : '') + (text ? String(text).replace(/</g,'&lt;') : '');
+  }
+  function setBusy(b){ busy = b; document.querySelectorAll('.pane button').forEach(function(x){ x.disabled = b; }); }
+  function showPane(p){
+    document.querySelectorAll('#tabs button').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-p') === p); });
+    document.querySelectorAll('.pane').forEach(function(el){ el.classList.toggle('on', el.id === 'p-' + p); });
+    setMsg('');
+  }
+  document.querySelectorAll('#tabs button').forEach(function(b){
+    b.addEventListener('click', function(){ if(!busy) showPane(b.getAttribute('data-p')); });
   });
 
-  function activate(){
-    var key = (input.value || '').trim();
-    if(key.length < 8){ setMsg('Вставьте лицензию','err'); return; }
-    if(!core){ setMsg('Мост не готов, подождите секунду…','err'); return; }
-    btn.disabled = true; setMsg('Проверка…');
-    core.activateKey(key);
+  // ── Мост: единый Promise-API поверх pywebview / QWebChannel / Android ──
+  var B = null;
+  function parse(v){ if(typeof v === 'string'){ try{ return JSON.parse(v); }catch(e){ return v; } } return v; }
+  function fromPywebview(){
+    var a = window.pywebview.api;
+    function c(n, args){ return a[n] ? a[n].apply(a, args||[]) : Promise.resolve(null); }
+    return { info:function(){return c('get_info');}, deviceId:function(){return c('get_device_id');},
+             activate:function(k){return c('activate',[k]);}, auto:function(){return c('auto_activate');},
+             saveRequest:function(){return c('save_request');}, openFile:function(){return c('open_license_file');} };
   }
-  btn.addEventListener('click', activate);
-
-  // Колбэки, вызываемые из Python (Qt CoreBridge или мост pywebview)
-  window.onActivationSuccess = function(m){ setMsg(m,'ok'); };
-  window.onActivationError = function(m){ btn.disabled = false; setMsg(m,'err'); };
-
-  function showDeviceId(id){ document.getElementById('deviceId').textContent = id; }
-
-  // ── Мост: WebView2 (pywebview), QtWebEngine (QWebChannel) или Android (addJavascriptInterface) ──
-  function usePywebview(){
-    core = {
-      getDeviceId: function(cb){ window.pywebview.api.get_device_id().then(function(v){ if(cb)cb(v); }); },
-      activateKey: function(k){ window.pywebview.api.activate(k).then(function(r){
-        if(r && r.ok){ window.onActivationSuccess(r.msg); }
-        else { window.onActivationError((r && r.msg) || 'Ошибка'); } }); }
-    };
-    core.getDeviceId(showDeviceId);
+  function fromQt(core){
+    function c(n){ var args = [].slice.call(arguments,1);
+      return new Promise(function(res){ if(!core[n]) return res(null); core[n].apply(core, args.concat([function(v){res(parse(v));}])); }); }
+    return { info:function(){return c('getInfo');}, deviceId:function(){return c('getDeviceId');},
+             activate:function(k){ return new Promise(function(res){
+               window.onActivationSuccess = function(m){ res({ok:true,msg:m}); };
+               window.onActivationError = function(m){ res({ok:false,msg:m}); };
+               core.activateKey(k); }); },
+             auto:function(){return c('autoActivate');}, saveRequest:function(){return c('saveRequest');},
+             openFile:function(){return c('openLicenseFile');} };
   }
-  if (window.AndroidShell) {                 // Android: синхронный мост addJavascriptInterface
-    core = {
-      getDeviceId: function(cb){ cb(window.AndroidShell.getDeviceId()); },
-      activateKey: function(k){ window.AndroidShell.activateKey(k); }  // вызовет onActivationSuccess/Error
-    };
-    core.getDeviceId(showDeviceId);
-  } else if (window.pywebview && window.pywebview.api) { usePywebview(); }
-  else { window.addEventListener('pywebviewready', usePywebview); }
+  function fromAndroid(){
+    var A = window.AndroidShell;
+    return { info:function(){ return Promise.resolve(null); },
+             deviceId:function(){ return Promise.resolve(A.getDeviceId()); },
+             activate:function(k){ return new Promise(function(res){
+               window.onActivationSuccess = function(m){ res({ok:true,msg:m}); };
+               window.onActivationError = function(m){ res({ok:false,msg:m}); };
+               A.activateKey(k); }); },
+             auto:null, saveRequest:null, openFile:null };
+  }
 
-  if (window.qt && window.qt.webChannelTransport && typeof QWebChannel !== 'undefined') {
-    new QWebChannel(qt.webChannelTransport, function(channel){
-      core = channel.objects.core;
-      core.getDeviceId(showDeviceId);
+  function done(r){
+    r = parse(r);
+    setBusy(false);
+    if(r && r.ok){ setMsg(r.msg, 'ok'); setBusy(true); return; }   // оболочка сама откроет контент
+    if(r && r.cancelled){ setMsg(''); return; }
+    setMsg((r && r.msg) || 'Ошибка', 'err');
+  }
+  function run(p){ if(busy) return; setBusy(true); setMsg(t('checking'), '', true); p.then(done, function(e){ done({ok:false,msg:String(e)}); }); }
+
+  // формат кода класса: XXXX-XXXX-…, только Crockford base32
+  var code = $('code');
+  code.addEventListener('input', function(){
+    var c = code.value.toUpperCase().replace(/[OIL U]/g, function(ch){ return {O:'0',I:'1',L:'1',U:'V',' ':''}[ch]; })
+                 .replace(/[^0-9A-HJKMNP-TV-Z]/g,'').slice(0,24);
+    code.value = c.replace(/(.{4})(?=.)/g,'$1-');
+  });
+  function activateCode(){
+    var c = code.value.replace(/-/g,'');
+    if(c.length !== 24){ setMsg(t('badCode'),'err'); return; }
+    run(B.activate(code.value));
+  }
+  code.addEventListener('keydown', function(e){ if(e.key === 'Enter'){ e.preventDefault(); activateCode(); } });
+  $('btnCode').addEventListener('click', activateCode);
+
+  $('btnLic').addEventListener('click', function(){
+    var k = ($('key').value||'').trim();
+    if(k.length < 8){ setMsg(t('emptyLic'),'err'); return; }
+    run(B.activate(k));
+  });
+  $('btnReq').addEventListener('click', function(){
+    if(busy || !B.saveRequest) return;
+    setBusy(true); setMsg(t('checking'), '', true);
+    B.saveRequest().then(function(r){
+      setBusy(false); r = parse(r) || {};
+      if(r.ok) setMsg(t('saved') + ': ' + r.path, 'ok');
+      else if(r.cancelled) setMsg('');
+      else setMsg(r.msg || 'Ошибка', 'err');
+    }, function(e){ setBusy(false); setMsg(String(e), 'err'); });
+  });
+  $('btnScan').addEventListener('click', function(){
+    run(B.auto().then(function(r){ if(r && !r.ok && (!r.code || r.code === 'none')) r.msg = t('notFound'); return r; }));
+  });
+  $('btnFile').addEventListener('click', function(){ run(B.openFile()); });
+
+  function start(bridge){
+    if(B) return; B = bridge;
+    B.info().then(function(info){
+      info = parse(info);
+      legacy = !(info && info.class_activation);
+      if(legacy){
+        $('tabs').classList.add('hidden'); showPane('lic');
+        B.deviceId().then(function(id){ $('deviceId').textContent = id || '—'; });
+        applyLang(); return;
+      }
+      $('deviceId').textContent = info.device_code || '—';
+      if(info.class_code) code.value = info.class_code;
+      if(!info.online){ $('p-code').querySelector('.note').classList.add('hidden'); }
+      applyLang();
+      // при открытии: флешка с class.itlic, сохранённый код класса → онлайн
+      setBusy(true); setMsg(t('searching'), '', true);
+      B.auto().then(function(r){
+        r = parse(r) || {};
+        if(r.ok){ setMsg(r.msg === 'OK' ? '' : r.msg, 'ok'); return; }
+        setBusy(false);
+        if(r.code === 'clock'){ setMsg(t('clock'), 'warn'); return; }
+        if(r.code === 'expired'){ setMsg(t('expired'), 'warn'); return; }
+        if(r.code === 'offline'){ showPane('offline'); setMsg(r.msg, 'warn'); return; }
+        if(r.code && r.code !== 'none'){ setMsg(r.msg, 'err'); return; }
+        setMsg('');
+      }, function(){ setBusy(false); setMsg(''); });
     });
   }
+  applyLang();
+  if (window.AndroidShell) { start(fromAndroid()); }
+  else if (window.pywebview && window.pywebview.api) { start(fromPywebview()); }
+  else { window.addEventListener('pywebviewready', function(){ start(fromPywebview()); }); }
+  if (window.qt && window.qt.webChannelTransport && typeof QWebChannel !== 'undefined') {
+    new QWebChannel(qt.webChannelTransport, function(ch){ start(fromQt(ch.objects.core)); });
+  }
+})();
 </script>
 </body>
 </html>
