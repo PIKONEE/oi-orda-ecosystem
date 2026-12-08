@@ -47,10 +47,16 @@ export class PythonHost extends EventTarget {
       case "event": this._emit("pyevent", m); break;
       case "input_request": this._waitingInput = true; this._emit("input", { prompt: m.prompt }); break;
       case "input_done": this._waitingInput = false; this._emit("input_done", {}); break;
+      case "rpc": {
+        const p = this._pending.get(m.id);
+        this._pending.delete(m.id);
+        if (p) p.resolve(m.result ? JSON.parse(m.result) : null);
+        break;
+      }
       case "done": {
         const p = this._pending.get(m.id);
         this._pending.delete(m.id);
-        this.busy = this._pending.size > 0;
+        this.busy = [...this._pending.values()].some((x) => !x.rpc);
         this._waitingInput = false;
         if (this.v) Atomics.store(this.v.ctrl, 0, 0);
         this._queue = [];
@@ -71,6 +77,18 @@ export class PythonHost extends EventTarget {
       this.worker.postMessage({ cmd, id, ...extra });
     });
   }
+
+  _rpc(cmd, extra) {
+    if (!this.ready) return Promise.resolve({ ok: false });
+    const id = ++this._id;
+    return new Promise((resolve) => {
+      this._pending.set(id, { resolve, rpc: true });
+      this.worker.postMessage({ cmd, id, ...extra });
+    });
+  }
+  tick(state) { return this._rpc("tick", { state: JSON.stringify(state) }); }
+  uiEvent(obj) { return this._rpc("uievent", { ev: JSON.stringify(obj) }); }
+  asyncStop() { return this._rpc("astop", {}); }
 
   run(code, stdin) { return this._call("run", { code, stdin: stdin || "" }); }
   check(task, code) { return this._call("check", { task: JSON.stringify(task), code }); }

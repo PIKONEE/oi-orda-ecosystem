@@ -16,6 +16,7 @@ except ImportError:                   # CPython: валидатор курса, 
 
 _sent = []          # заглушка: что «отправили бы» (для тестов)
 CHECK_MODE = False  # идёт автопроверка: игры/приложения не крутят цикл, а выходят сразу
+ASYNC = None        # "game" | "ui": программа продолжает жить, кадры/события присылает окно
 
 
 def send(kind, payload):
@@ -74,3 +75,13 @@ def read_line(prompt=""):
 def install_input():
     import builtins
     builtins.input = read_line
+
+
+def has_sab():
+    """Есть ли общая память с окном (ввод, «Стоп», игровой цикл внутри Python)."""
+    if _js is None:
+        return False
+    try:
+        return bool(_js.has_sab())
+    except Exception:
+        return False

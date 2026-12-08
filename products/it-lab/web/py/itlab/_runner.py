@@ -478,8 +478,9 @@ _last_ns = {}
 
 
 def run(code):
-    """Обычный запуск (вывод идёт прямо в терминал). → JSON {ok, error}."""
+    """Обычный запуск (вывод идёт прямо в терминал). → JSON {ok, error, async}."""
     global _last_ns
+    _host.ASYNC = None
     _reset_modules()
     ns = _new_ns()
     _last_ns = ns
@@ -498,7 +499,10 @@ def run(code):
             sys.stdout.flush()
         except Exception:
             pass
-    return json.dumps({"ok": err is None, "error": err}, ensure_ascii=False)
+    if err is not None:
+        _host.ASYNC = None
+    return json.dumps({"ok": err is None, "error": err, "async": _host.ASYNC or ""},
+                      ensure_ascii=False)
 
 
 # ═══════════════════════════ Пошаговая трассировка ═══════════════════════════
@@ -593,6 +597,7 @@ def trace(code, stdin_text=None):
 
     sys.stdout = out
     err = None
+    _host.ASYNC = None
     try:
         sys.settrace(tracer)
         try:
@@ -609,6 +614,8 @@ def trace(code, stdin_text=None):
             _t.flush()
         except Exception:
             pass
+    if _host.ASYNC:                 # игра/приложение по шагам не «живут» дальше
+        async_stop()
     return json.dumps({"steps": steps, "out": out.getvalue(), "error": err,
                        "truncated": truncated[0]}, ensure_ascii=False)
 
@@ -617,3 +624,39 @@ def complete(prefix):
     """Подсказки автодополнения по последнему запуску (имена переменных/функций)."""
     names = [k for k in _last_ns if not k.startswith("_") and k.startswith(prefix)]
     return json.dumps(sorted(names)[:50])
+
+
+def async_mode():
+    return _host.ASYNC or ""
+
+
+def _async_call(fn, *args):
+    try:
+        r = fn(*args)
+        return json.dumps({"ok": True, "running": bool(r) if r is not None else True})
+    except BaseException as e:      # noqa: B902
+        _host.ASYNC = None
+        return json.dumps({"ok": False, "error": friendly(e, _last_ns)}, ensure_ascii=False)
+    finally:
+        try:
+            sys.stdout.flush()
+        except Exception:
+            pass
+
+
+def game_tick(state_json):
+    from itlab import game
+    return _async_call(game._tick, state_json)
+
+
+def ui_event(ev_json):
+    from itlab import ui
+    return _async_call(ui._dispatch, ev_json)
+
+
+def async_stop():
+    from itlab import game, ui
+    game._running = False
+    ui._running = False
+    _host.ASYNC = None
+    return "{}"

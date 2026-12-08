@@ -168,7 +168,7 @@ export class GameView {
     this.keys = new Set();
     this.mx = 0; this.my = 0; this.click = 0;
     this.frame = null;
-    const push = () => this.py.setKeys({ keys: [...this.keys], mx: this.mx, my: this.my, click: this.click });
+    const push = () => this.py.setKeys(this.state());
     this.canvas.addEventListener("keydown", (e) => {
       const k = KEYMAP[e.key] || (e.key.length === 1 ? e.key.toLowerCase() : null);
       if (k) { this.keys.add(k); push(); e.preventDefault(); }
@@ -189,6 +189,7 @@ export class GameView {
     requestAnimationFrame(this._raf);
   }
 
+  state() { return { keys: [...this.keys], mx: this.mx, my: this.my, click: this.click }; }
   start(p) { this.size(p.w, p.h); this.keys.clear(); this.canvas.focus(); }
   size(w, h) {
     this.w = w; this.h = h;
@@ -228,7 +229,8 @@ export class UiView {
     this.root.addEventListener("click", (e) => {
       const b = e.target.closest("button[data-wid]");
       if (!b) return;
-      this.py.sendEvent({ type: "click", id: b.dataset.wid, values: this.values() });
+      const ev = { type: "click", id: b.dataset.wid, values: this.values() };
+      if (this.onEvent) this.onEvent(ev); else this.py.sendEvent(ev);
     });
     this.root.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && e.target.matches("input")) {

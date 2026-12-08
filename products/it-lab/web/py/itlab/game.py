@@ -110,6 +110,14 @@ def run(update=None, draw=None, fps=30):
         return
     _running = True
     period = 1.0 / max(1, min(60, fps))
+    if not _host.has_sab():
+        # без общей памяти: кадры запрашивает окно (game._tick), Python не блокируется
+        global _cb
+        _cb = (update, draw)
+        _host.ASYNC = "game"
+        _host.send("game_start", {"w": width, "h": height, "title": _title,
+                                  "async": True, "fps": max(1, min(60, fps))})
+        return
     _host.send("game_start", {"w": width, "h": height, "title": _title})
     while _running:
         t0 = time.time()
@@ -126,3 +134,29 @@ def run(update=None, draw=None, fps=30):
         left = period - (time.time() - t0)
         _host.sleep(max(1, int(left * 1000)))
     _host.send("game_stop", {})
+
+
+_cb = (None, None)
+
+
+def _tick(state_json):
+    """Один кадр по запросу окна (режим без общей памяти). → True, пока игра идёт."""
+    global _state, _last_click, _clicked, frame
+    import json as _json
+    try:
+        _state = _json.loads(state_json)
+    except ValueError:
+        pass
+    _clicked = _state.get("click", 0) != _last_click
+    _last_click = _state.get("click", 0)
+    update, draw = _cb
+    if update:
+        update()
+    if draw:
+        draw()
+    _send_frame()
+    frame += 1
+    if not _running:
+        _host.ASYNC = None
+        _host.send("game_stop", {})
+    return _running

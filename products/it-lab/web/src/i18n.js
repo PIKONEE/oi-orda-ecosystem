@@ -51,6 +51,7 @@ const S = {
     lessonOf: "Урок {a} из {b}", taskOf: "Задание {a} из {b}", mode: "Режим", blocks: "Блоки", code: "Код",
     shortcuts: "F5 — запуск · F10 — по шагам · Ctrl+Enter — проверка · Shift+F5 — стоп · Ctrl+P — поиск",
     levelUp: "+{xp} XP", allDone: "Модуль пройден", closeTab: "Закрыть",
+    stdinTitle: "Ввод для программы", stdinSub: "Программа спрашивает данные через input(). Напиши ответы заранее — по одному в строке.",
     clear: "Очистить", statTasks: "заданий решено", statLessons: "уроков пройдено", groupShort: "Класс", openSandbox: "Открыть в «Моих программах»", students: "учеников",
   },
   kz: {
@@ -104,6 +105,7 @@ const S = {
     lessonOf: "{a} / {b} сабақ", taskOf: "{a} / {b} тапсырма", mode: "Режим", blocks: "Блоктар", code: "Код",
     shortcuts: "F5 — іске қосу · F10 — қадаммен · Ctrl+Enter — тексеру · Shift+F5 — тоқтату · Ctrl+P — іздеу",
     levelUp: "+{xp} XP", allDone: "Модуль аяқталды", closeTab: "Жабу",
+    stdinTitle: "Бағдарламаға енгізу", stdinSub: "Бағдарлама input() арқылы дерек сұрайды. Жауаптарды алдын ала жаз — әр жолға біреуден.",
     clear: "Тазарту", statTasks: "тапсырма шешілді", statLessons: "сабақ өтілді", groupShort: "Сынып", openSandbox: "«Менің бағдарламаларымда» ашу", students: "оқушы",
   },
 };

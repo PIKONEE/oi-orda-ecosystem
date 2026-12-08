@@ -35,6 +35,7 @@ const S = {
   lastCheck: null,
   trace: null, traceCode: "", stepIdx: 0,
   pyState: "loading", pyVersion: "",
+  asyncRun: null,          // "game" | "ui": программа живёт без общей памяти (кадры/события из окна)
   license: null,
   expandedMods: new Set(),
 };
@@ -258,7 +259,7 @@ function codeVisible() {
 }
 
 function renderToolbar() {
-  const busy = py && py.busy;
+  const busy = py && (py.busy || S.asyncRun);
   if (!codeVisible()) { $("#toolbar").hidden = true; return; }
   $("#toolbar").hidden = false;
   const inTask = S.view === "course" && S.courseTab === "code";
@@ -620,30 +621,78 @@ function showOut(kind) {
 
 function onPyEvent({ kind, payload }) {
   if (kind === "turtle") { showOut("turtle"); turtleView.push(payload); }
-  else if (kind === "game_start") { showOut("game"); gameView.start(payload); }
+  else if (kind === "game_start") { showOut("game"); gameView.start(payload); if (payload.fps) S._gameFps = payload.fps; }
   else if (kind === "game") { if (S.outKind !== "game") showOut("game"); gameView.pushFrame(payload); }
   else if (kind === "ui") { showOut("ui"); uiView.render(payload); }
   else if (kind === "ui_set") uiView.set(payload);
 }
 
 // ═══════════════════════════ Запуск, проверка, по шагам ═══════════════════════════
+// Без общей памяти (страница в «песочнице») input() не может ждать — спросим ввод заранее.
+function askStdin(code) {
+  if (py.sabOk || !/(?<![\w.])input\s*\(/.test(code)) return Promise.resolve("");
+  return new Promise((resolve) => {
+    dialog(`<div class="dlg-body"><h2>${esc(t("stdinTitle"))}</h2><p class="sub">${esc(t("stdinSub"))}</p>
+      <div class="field"><textarea id="stdinBox" rows="6" spellcheck="false" style="font:14px/1.5 var(--font-code);padding:10px;border:1px solid var(--border-strong);border-radius:var(--r);background:var(--input-bg);resize:vertical"></textarea></div></div>
+      <div class="dlg-actions"><button class="btn" data-x>${esc(getLang() === "kz" ? "Болдырмау" : "Отмена")}</button><button class="btn primary" data-ok>${icon("play")}${esc(t("run"))}</button></div>`, {
+      onMount(el, close) {
+        const box = el.querySelector("#stdinBox");
+        const last = S._stdin || "";
+        box.value = last;
+        setTimeout(() => box.focus(), 0);
+        el.querySelector("[data-ok]").onclick = () => { S._stdin = box.value; close(); resolve(box.value.replace(/\n?$/, "\n")); };
+        el.querySelector("[data-x]").onclick = () => { close(); resolve(null); };
+        box.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) el.querySelector("[data-ok]").click(); });
+      },
+    });
+  });
+}
+
+async function stopAsync(note = true) {
+  if (!S.asyncRun) return;
+  S.asyncRun = null;
+  await py.asyncStop();
+  if (note) termSys(t("stopped"), "stop");
+  renderToolbar(); renderStatus();
+}
+
+async function gameLoop(fps) {
+  const period = 1000 / fps;
+  while (S.asyncRun === "game") {
+    const t0 = performance.now();
+    const r = await py.tick(gameView.state());
+    if (S.asyncRun !== "game") break;
+    if (!r || !r.ok) { S.asyncRun = null; if (r && r.error) termError(r.error); renderToolbar(); break; }
+    if (!r.running) { S.asyncRun = null; termSys(t("finished"), "checkCircle"); renderToolbar(); break; }
+    const left = period - (performance.now() - t0);
+    await new Promise((res) => setTimeout(res, Math.max(0, left)));
+  }
+}
+
 async function runCode() {
   if (!codeVisible() || py.busy) return;
+  await stopAsync(false);
   const code = currentCode();
+  const stdin = await askStdin(code);
+  if (stdin === null) return;
   editor.clearMarks();
   S.trace = null;
   showPanel("terminal");
   termClear();
   resetOutputs();
-  const r = await py.run(code);
+  const r = await py.run(code, stdin);
   if (r && r.error) termError(r.error);
-  else termSys(t("finished"), "checkCircle");
+  else if (r && r.async) {
+    S.asyncRun = r.async;
+    if (r.async === "game") gameLoop(S._gameFps || 30);
+  } else termSys(t("finished"), "checkCircle");
   renderToolbar(); renderStatus();
 }
 
 async function checkCode() {
   const tk = curTask();
   if (!tk || S.view !== "course" || S.courseTab !== "code" || py.busy) return;
+  await stopAsync(false);
   const code = currentCode();
   editor.clearMarks();
   showPanel("checks");
@@ -694,12 +743,15 @@ async function stepCode() {
   const code = currentCode();
   if (S.trace && S.traceCode === code && S.trace.steps.length) { goStep(Math.min(S.stepIdx + 1, S.trace.steps.length - 1)); return; }
   if (py.busy) return;
+  await stopAsync(false);
+  const stdinT = await askStdin(code);
+  if (stdinT === null) return;
   editor.clearMarks();
   termClear();
   resetOutputs();
   showPanel("debug");
   $("#ppDebug").innerHTML = `<div class="empty">${icon("bug")}<span>${esc(t("pyBusy"))}</span></div>`;
-  const r = await py.trace(code);
+  const r = await py.trace(code, stdinT);
   if (!r) return;
   S.trace = r; S.traceCode = code; S.stepIdx = 0;
   if (r.error) termError(r.error);
@@ -1030,7 +1082,7 @@ function toggleTheme() {
 
 const ACTIONS = {
   run: runCode, check: checkCode, step: stepCode,
-  stop: () => py.stop(),
+  stop: () => { if (S.asyncRun) stopAsync(); else py.stop(); },
   reset: () => {
     const tk = curTask();
     if (!tk) return;
@@ -1126,7 +1178,7 @@ function bindEvents() {
   window.addEventListener("keydown", (e) => {
     const k = e.key;
     if ($("#layer").classList.contains("on")) { if (k === "Escape" && !$("#layer").dataset.locked) { $("#layer").className = "layer"; $("#layer").innerHTML = ""; } return; }
-    if (k === "F5" && e.shiftKey) { e.preventDefault(); py.stop(); return; }
+    if (k === "F5" && e.shiftKey) { e.preventDefault(); ACTIONS.stop(); return; }
     if (k === "F5") { e.preventDefault(); runCode(); return; }
     if (k === "F10") { e.preventDefault(); stepCode(); return; }
     if (k === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); checkCode(); return; }
@@ -1161,12 +1213,18 @@ async function boot() {
   editor.view.dom.addEventListener("keyup", () => renderStatus());
   editor.view.dom.addEventListener("mouseup", () => renderStatus());
   blocksPreview = createEditor($("#cmBlocks"), { readOnly: true, wrap: true });
-  window.__itlab = { editor, state: S, blocks: () => blocks };   // для автотестов
+  window.__itlab = { editor, state: S, blocks: () => blocks, py: () => py };   // для автотестов
   turtleView = new TurtleView($("#outTurtle"));
 
   py = new PythonHost();
   gameView = new GameView($("#outGame"), py);
   uiView = new UiView($("#outUi"), py);
+  uiView.onEvent = async (ev) => {
+    if (S.asyncRun === "ui") {
+      const r = await py.uiEvent(ev);
+      if (r && !r.ok && r.error) { termError(r.error); S.asyncRun = null; renderToolbar(); }
+    } else py.sendEvent(ev);
+  };
   py.addEventListener("status", (e) => { S.pyState = e.detail.state; if (e.detail.version) S.pyVersion = e.detail.version; renderStatus(); });
   py.addEventListener("fatal", (e) => { S.pyState = "error"; renderStatus(); termSys(t("pyError") + ": " + e.detail.error, "warn"); });
   py.addEventListener("busy", () => { renderToolbar(); renderStatus(); });

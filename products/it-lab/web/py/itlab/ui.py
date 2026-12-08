@@ -89,6 +89,20 @@ def set(id, text):
         _host.send("ui_set", {"id": str(id), "text": str(text)})
 
 
+def _dispatch(ev_json):
+    """Событие от окна (режим без общей памяти)."""
+    try:
+        e = json.loads(ev_json)
+    except ValueError:
+        return
+    for k, v in (e.get("values") or {}).items():
+        _values[k] = v
+    if e.get("type") == "click":
+        h = _handlers.get(e.get("id"))
+        if h:
+            _call(h[0], h[1])
+
+
 def stop():
     global _running
     _running = False
@@ -116,6 +130,9 @@ def run():
     if not _host.IN_APP or _host.CHECK_MODE:
         return
     _running = True
+    if not _host.has_sab():
+        _host.ASYNC = "ui"           # события присылает окно → ui._dispatch
+        return
     while _running:
         ev = _host.wait_event(100)
         _host.check_interrupt()

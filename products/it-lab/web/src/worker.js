@@ -40,7 +40,7 @@ const host = {
     Atomics.store(sab.ctrl, 0, 0);
     post({ type: "input_request", prompt });
     for (;;) {
-      if (interrupted()) return "\x04";
+      if (interrupted()) return String.fromCharCode(4);   // «Стоп» во время input()
       Atomics.wait(sab.ctrl, 0, 0, 100);
       if (Atomics.load(sab.ctrl, 0) === 1) {
         const n = Atomics.load(sab.ctrl, 1);
@@ -72,10 +72,41 @@ const host = {
     const n = Atomics.load(sab.keysCtrl, 0);
     return n ? dec.decode(sab.keysData.slice(0, n)) : '{"keys":[],"mx":0,"my":0,"click":0}';
   },
+  has_sab() { return !!sab; },
   check_interrupt() {
     // интерпретатор сам проверяет буфер прерывания между инструкциями Python
   },
 };
+
+// ── Стандартная библиотека: JSON {путь: исходник} → zip (без сжатия) в памяти ──
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(b) { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+function makeZip(files) {
+  const te = new TextEncoder();
+  const ents = Object.entries(files).map(([name, text]) => { const n = te.encode(name), d = te.encode(text); return { n, d, crc: crc32(d) }; });
+  let size = 22;
+  for (const e of ents) size += 30 + e.n.length + e.d.length + 46 + e.n.length;
+  const buf = new Uint8Array(size), dv = new DataView(buf.buffer);
+  let p = 0;
+  const offs = [];
+  for (const e of ents) {
+    offs.push(p);
+    dv.setUint32(p, 0x04034b50, true); dv.setUint16(p + 4, 20, true); dv.setUint16(p + 6, 0x0800, true);
+    dv.setUint32(p + 14, e.crc, true); dv.setUint32(p + 18, e.d.length, true); dv.setUint32(p + 22, e.d.length, true);
+    dv.setUint16(p + 26, e.n.length, true); buf.set(e.n, p + 30); buf.set(e.d, p + 30 + e.n.length);
+    p += 30 + e.n.length + e.d.length;
+  }
+  const cd = p;
+  ents.forEach((e, i) => {
+    dv.setUint32(p, 0x02014b50, true); dv.setUint16(p + 4, 20, true); dv.setUint16(p + 6, 20, true); dv.setUint16(p + 8, 0x0800, true);
+    dv.setUint32(p + 16, e.crc, true); dv.setUint32(p + 20, e.d.length, true); dv.setUint32(p + 24, e.d.length, true);
+    dv.setUint16(p + 28, e.n.length, true); dv.setUint32(p + 42, offs[i], true); buf.set(e.n, p + 46);
+    p += 46 + e.n.length;
+  });
+  dv.setUint32(p, 0x06054b50, true); dv.setUint16(p + 8, ents.length, true); dv.setUint16(p + 10, ents.length, true);
+  dv.setUint32(p + 12, p - cd, true); dv.setUint32(p + 16, cd, true);
+  return buf;
+}
 
 async function init(msg) {
   try {
@@ -92,7 +123,16 @@ async function init(msg) {
     const base = new URL("../pyodide/", self.location.href).href;
     post({ type: "loading", stage: "engine" });
     importScripts(base + "pyodide.js");
-    py = await loadPyodide({ indexURL: base, fullStdLib: false });
+    const stdlib = makeZip(await (await fetch(base + "python_stdlib.json")).json());
+    const realFetch = self.fetch.bind(self);
+    self.fetch = (url, opts) => (String(url).includes("python_stdlib.zip")
+      ? Promise.resolve(new Response(stdlib, { headers: { "Content-Type": "application/zip" } }))
+      : realFetch(url, opts));
+    try {
+      py = await loadPyodide({ indexURL: base, stdLibURL: base + "python_stdlib.zip", fullStdLib: false });
+    } finally {
+      self.fetch = realFetch;
+    }
     if (sab) py.setInterruptBuffer(sab.intr);
     py.setStdout({ write: (buf) => { writeOut(dec.decode(buf)); return buf.length; } });
     py.setStderr({ write: (buf) => { writeOut(dec.decode(buf)); return buf.length; } });
@@ -121,9 +161,17 @@ function finish(id, result) {
   post({ type: "done", id, result });
 }
 
+const RPC = { tick: (m) => runner.game_tick(m.state), uievent: (m) => runner.ui_event(m.ev), astop: () => runner.async_stop() };
+
 self.onmessage = (e) => {
   const m = e.data;
   if (m.cmd === "init") return init(m);
+  if (RPC[m.cmd]) {      // игры/приложения без общей памяти: кадр или событие по запросу окна
+    let r;
+    try { r = runner ? RPC[m.cmd](m) : '{"ok":false}'; } catch (err) { r = JSON.stringify({ ok: false, error: { type: "Internal", ru: String(err), kz: String(err) } }); }
+    flushOut();
+    return post({ type: "rpc", id: m.id, result: r });
+  }
   if (!runner) return post({ type: "done", id: m.id, result: JSON.stringify({ ok: false, error: { ru: "Python ещё загружается", kz: "Python әлі жүктелуде", type: "Loading" } }) });
   try {
     if (sab) Atomics.store(sab.intr, 0, 0);
