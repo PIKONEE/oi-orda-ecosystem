@@ -2,7 +2,7 @@
   "product_id": 9,
   "slug": "it-lab",
   "name": "IT Lab — Лаборатория программирования",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "publisher": "Oi-Orda",
   "engine": "webview2",
 

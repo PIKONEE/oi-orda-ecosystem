@@ -54,6 +54,8 @@ _SHIM_JS = """
       autoActivate:function(cb){return call('auto_activate',[],cb,true);},
       saveRequest:function(cb){return call('save_request',[],cb,true);},
       openLicenseFile:function(cb){return call('open_license_file',[],cb,true);},
+      // Сохранить текстовый файл через системный диалог: await core.saveFile('журнал.csv', text)
+      saveFile:function(name,text,cb){return call('save_file',[String(name),String(text)]).then(function(r){if(cb)cb(r);return r;});},
       log:function(m){var a=api();if(a){try{a.log(String(m));}catch(e){}}},
       // Постоянное хранилище (переживает перезапуск; общее для всех учёток ПК).
       // Promise-API: await core.storage.get('progress') → строка | null
@@ -235,15 +237,30 @@ class Api:
             self._on_activated()
         return r
 
+    def save_file(self, name, text):
+        path = self._dialog("save", name)
+        if not path:
+            return {"ok": False, "cancelled": True}
+        try:
+            with open(path, "w", encoding="utf-8", newline="") as f:
+                f.write(text)
+            return {"ok": True, "path": path}
+        except Exception as e:
+            logging.exception("save_file")
+            return {"ok": False, "msg": str(e)}
+
     def storage(self, op, key="", value=None):
         return self._act.storage(op, key, value)
 
-    def _dialog(self, kind):
+    def _dialog(self, kind, name=""):
         if not self._window:
             return None
         FD = getattr(webview, "FileDialog", None)
         try:
-            if kind == "folder":
+            if kind == "save":
+                t = FD.SAVE if FD else webview.SAVE_DIALOG
+                res = self._window.create_file_dialog(t, save_filename=name or "file.txt")
+            elif kind == "folder":
                 t = FD.FOLDER if FD else webview.FOLDER_DIALOG
                 res = self._window.create_file_dialog(t)
             else:

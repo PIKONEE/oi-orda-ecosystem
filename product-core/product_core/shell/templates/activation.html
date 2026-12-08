@@ -6,12 +6,12 @@
 <title>Активация</title>
 <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
 <style>
-  :root{--bg1:#0f172a;--bg2:#1e293b;--accent:#6366f1;--accent2:#8b5cf6;
+  :root{--bg1:#0b0e12;--bg2:#13171c;--accent:#29b2db;--accent2:#1d97c2;
         --ok:#22c55e;--err:#ef4444;--warn:#f59e0b;--muted:#94a3b8;--line:rgba(255,255,255,.08);}
   *{box-sizing:border-box;margin:0;padding:0;-webkit-user-select:none;user-select:none;}
   html,body{height:100%;}
   body{font-family:'Segoe UI',Inter,system-ui,sans-serif;color:#e2e8f0;
-       background:radial-gradient(1200px 600px at 50% -10%,#33406b,transparent),
+       background:radial-gradient(1200px 600px at 50% -10%,#123445,transparent),
                   linear-gradient(160deg,var(--bg1),var(--bg2));
        display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px;}
   .card{width:100%;max-width:560px;background:rgba(255,255,255,.04);border:1px solid var(--line);
@@ -43,15 +43,15 @@
         word-break:break-all;-webkit-user-select:text;user-select:text;}
   input.code:focus,textarea:focus{border-color:var(--accent);}
   button{width:100%;margin-top:14px;padding:14px;font-size:15px;font-weight:600;border:none;
-         border-radius:12px;cursor:pointer;color:#fff;
+         border-radius:12px;cursor:pointer;color:#04212b;
          background:linear-gradient(135deg,var(--accent),var(--accent2));transition:filter .2s;}
-  button.sec{background:rgba(255,255,255,.07);border:1px solid var(--line);font-weight:500;}
+  button.sec{background:rgba(255,255,255,.07);border:1px solid var(--line);font-weight:500;color:#e2e8f0;}
   button:hover{filter:brightness(1.1);}
   button:disabled{opacity:.55;cursor:not-allowed;}
   .step{display:flex;gap:12px;margin-top:16px;align-items:flex-start;}
   .step:first-child{margin-top:0;}
-  .num{flex:0 0 26px;height:26px;border-radius:50%;background:rgba(99,102,241,.25);
-       color:#c7d2fe;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;}
+  .num{flex:0 0 26px;height:26px;border-radius:50%;background:rgba(41,178,219,.18);
+       color:#9fdcf0;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;}
   .step p{font-size:13px;line-height:1.5;color:#cbd5e1;}
   .step button{margin-top:8px;padding:10px;font-size:14px;}
   .note{font-size:12px;color:var(--muted);line-height:1.5;margin-top:12px;text-align:center;}
@@ -71,7 +71,7 @@
 <body>
 <div class="card">
   <div class="lang"><button data-l="ru" class="on">RU</button><button data-l="kz">KZ</button></div>
-  <div class="logo">🔑</div>
+  <div class="logo"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#04212b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9"/><path d="m16 7 3 3"/><path d="m14 9 2 2"/></svg></div>
   <h1 data-t="title">Активация программы</h1>
   <p class="sub" id="sub" data-t="sub">Введите код класса, который выдал поставщик</p>
 

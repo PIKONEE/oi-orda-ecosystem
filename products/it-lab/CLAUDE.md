@@ -27,10 +27,32 @@ await core.storage.keys('profile.')  // список ключей с префи�
 Включено, но редакторы кода (`contenteditable`, CodeMirror), `input/textarea` и
 элементы с `data-allow-copy` выделяются и копируются.
 
-## Запуск
+## Устройство
+```
+web/                 исходники (в установщик не попадают)
+├── src/             интерфейс: main.js (окно), editor.js (CodeMirror), blocks.js (Blockly),
+│                    python.js + worker.js (Pyodide в Web Worker), output.js (черепашка/игры/приложения),
+│                    templates.js (шаблоны «Моих программ»), i18n.js (RU/KZ), styles.css
+├── py/              Python-часть: turtle.py, itlab/game.py, itlab/ui.py, itlab/_runner.py
+│                    (запуск, автопроверка, пошаговая трассировка, понятные ошибки)
+├── course/          курс: m00…m11.json + SCHEMA.md (формат задач)
+└── tools/           validate_course.py, serve.py (dev-сервер с COOP/COEP), e2e.cjs (тест в Chromium)
+content/             СОБРАННЫЙ бандл (npm run build) — его шифрует и упаковывает product-core
+```
+
+## Работа
 ```bash
+cd web && npm install            # один раз (Pyodide, CodeMirror, Blockly, esbuild)
+npm run build                    # → ../content (13–14 МБ, из них Python ~12 МБ)
+python3 tools/validate_course.py # все эталоны проходят автопроверку, заготовки — нет
+python3 tools/serve.py           # http://127.0.0.1:8765/ — как в оболочке (SharedArrayBuffer)
+node tools/e2e.cjs               # сквозной тест (нужен запущенный serve.py)
+
 pip install -e ../../product-core[shell]
-python main.py                 # разработка
-python main.py --device-info   # отпечаток/статус (поддержка)
+python main.py                   # в оболочке (нужен _secret.py)
+python main.py --device-info     # отпечаток/статус (поддержка)
 cd ../../product-core && python -m build ../products/it-lab --windows
 ```
+
+Правка курса: меняй `web/course/mNN.json` → `validate_course.py` → `npm run build`.
+Правка Python-части (`web/py`) — тоже через `npm run build` (упаковывается в `content/assets/pylib.json`).

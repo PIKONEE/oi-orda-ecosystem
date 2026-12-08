@@ -193,6 +193,18 @@ class CoreBridge(QObject):
             self._activated()
         return json.dumps(r, ensure_ascii=False)
 
+    @Slot(str, str, result=str)
+    def saveFile(self, name, text):
+        path, _ = QFileDialog.getSaveFileName(self.window, name, name)
+        if not path:
+            return json.dumps({"ok": False, "cancelled": True})
+        try:
+            with open(path, "w", encoding="utf-8", newline="") as f:
+                f.write(text)
+            return json.dumps({"ok": True, "path": path}, ensure_ascii=False)
+        except Exception as e:
+            return json.dumps({"ok": False, "msg": str(e)}, ensure_ascii=False)
+
     @Slot(str, str, str, result=str)
     def storage(self, op, key, value):
         return json.dumps(self.act.storage(op, key, value), ensure_ascii=False)

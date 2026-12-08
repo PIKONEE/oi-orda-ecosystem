@@ -1,0 +1,26 @@
+{
+  "name": "it-lab-web",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.0",
+    "pyodide": "^0.28.0",
+    "blockly": "^12.0.0",
+    "codemirror": "^6.0.1",
+    "@codemirror/lang-python": "^6.1.0",
+    "@codemirror/theme-one-dark": "^6.1.0",
+    "@codemirror/autocomplete": "^6.0.0",
+    "@codemirror/commands": "^6.0.0",
+    "@codemirror/language": "^6.0.0",
+    "@codemirror/lint": "^6.0.0",
+    "@codemirror/search": "^6.0.0",
+    "@codemirror/state": "^6.0.0",
+    "@codemirror/view": "^6.0.0",
+    "@lezer/highlight": "^1.0.0"
+  }
+}

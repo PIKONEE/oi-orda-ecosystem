@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark light">
+<title>IT Lab</title>
+<link rel="stylesheet" href="assets/main.css">
+</head>
+<body>
+<div id="app" class="app" aria-busy="true">
+  <header class="titlebar">
+    <button class="brand" id="brand" title="Главная">
+      <svg viewBox="0 0 24 24" class="brand-mark" aria-hidden="true"><rect width="24" height="24" rx="6" fill="var(--accent)"/><path d="m9 8-4 4 4 4M15 8l4 4-4 4" fill="none" stroke="#06202a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>IT Lab</span>
+    </button>
+    <nav class="crumbs" id="crumbs" aria-label="Путь"></nav>
+    <button class="omnibox" id="omnibox"><span class="omnibox-ic"></span><span id="omniText"></span><kbd>Ctrl P</kbd></button>
+    <div class="title-actions" id="titleActions"></div>
+  </header>
+
+  <nav class="activity" id="activity" aria-label="Разделы"></nav>
+
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="sash sash-v" id="sashSide" role="separator" aria-orientation="vertical"></div>
+
+  <main class="workbench" id="workbench">
+    <section class="editor-area">
+      <div class="tabbar" id="tabs" role="tablist"></div>
+      <div class="toolbar" id="toolbar"></div>
+      <div class="editor-stack">
+        <div class="pane-code" id="paneCode"><div class="cm-host" id="cm"></div></div>
+        <div class="pane-blocks" id="paneBlocks" hidden>
+          <div class="blocks-ws" id="blocksWs"></div>
+          <div class="blocks-code"><div class="blocks-code-head" id="blocksCodeHead"></div><div class="cm-host" id="cmBlocks"></div></div>
+        </div>
+        <div class="pane-doc" id="paneDoc" hidden></div>
+      </div>
+    </section>
+    <div class="sash sash-h" id="sashPanel" role="separator" aria-orientation="horizontal"></div>
+    <section class="panel" id="panel">
+      <div class="panel-tabs" id="panelTabs" role="tablist"></div>
+      <div class="panel-body">
+        <div class="pp" id="ppTerminal"></div>
+        <div class="pp" id="ppChecks" hidden></div>
+        <div class="pp" id="ppDebug" hidden></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="sash sash-v" id="sashAux" role="separator" aria-orientation="vertical"></div>
+  <aside class="aux" id="aux">
+    <div class="aux-tabs" id="auxTabs" role="tablist"></div>
+    <div class="aux-body">
+      <div class="ap" id="apTask"></div>
+      <div class="ap" id="apOutput" hidden>
+        <div class="out-empty" id="outEmpty"></div>
+        <div class="out-host" id="outTurtle" hidden></div>
+        <div class="out-host" id="outGame" hidden></div>
+        <div class="out-host" id="outUi" hidden></div>
+      </div>
+    </div>
+  </aside>
+
+  <footer class="statusbar" id="status"></footer>
+</div>
+
+<div class="layer" id="layer"></div>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<div class="boot" id="boot"><div class="boot-mark"></div></div>
+<script type="module" src="assets/main.js"></script>
+</body>
+</html>
