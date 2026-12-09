@@ -78,7 +78,7 @@ def prepare_staging(product_dir: Path, cfg: dict) -> Path:
     secret = product_dir / "_secret.py"
     if secret.exists():
         shutil.copy2(secret, staging / "_secret.py")
-    else:
+    elif not cfg.get("security", {}).get("skip_activation", False):
         log("⚠ _secret.py не найден — лицензирование не будет работать")
 
     # Шаблоны оболочки (activation.html)
@@ -94,6 +94,10 @@ def prepare_staging(product_dir: Path, cfg: dict) -> Path:
     icon_src = product_dir / icon_rel
     if icon_src.exists():
         shutil.copy2(icon_src, staging / "icon.svg")
+    # готовая .ico рядом с SVG (тогда для иконки не нужен PySide6)
+    ico_ready = icon_src.with_suffix(".ico")
+    if ico_ready.exists():
+        shutil.copy2(ico_ready, staging / "icon.ico")
 
     return staging
 
@@ -103,6 +107,9 @@ def make_ico(staging: Path) -> Path:
     svg = staging / "icon.svg"
     ico_path = staging / "icon.ico"
     png_path = staging / "icon.png"
+    if ico_path.exists():
+        log(f"Иконка: готовая {ico_path.name}")
+        return ico_path
 
     if not svg.exists():
         log("⚠ Нет icon.svg, иконка по умолчанию")
@@ -414,7 +421,7 @@ def make_installer(product_dir: Path, bundle: Path, cfg: dict, ico: Path):
     slug = cfg["slug"]
     app_name = slug.replace("-", "").replace("_", "").capitalize()
     out_dir = product_dir / "builds" / "windows"
-    out_base = f"{app_name}-Setup-{cfg.get('version', '1.0.0')}"
+    out_base = f"{app_name}-Setup-{cfg.get('version', '1.0.0')}{cfg.get('_build_suffix', '')}"
     setup_icon = (f"SetupIconFile={ico}" if ico and ico.exists() else "")
 
     iss_text = (_ISS_TEMPLATE
@@ -422,7 +429,7 @@ def make_installer(product_dir: Path, bundle: Path, cfg: dict, ico: Path):
                 .replace("@VERSION@", cfg.get("version", "1.0.0"))
                 .replace("@PUBLISHER@", cfg.get("publisher", "Oi-Orda"))
                 .replace("@EXE@", f"{app_name}.exe")
-                .replace("@APPID@", f"OiOrda-Product-{cfg.get('product_id', 0)}-{slug}")
+                .replace("@APPID@", f"OiOrda-Product-{cfg.get('product_id', 0)}-{slug}{cfg.get('_build_suffix', '')}")
                 .replace("@APPDIR@", app_name)
                 .replace("@OUTDIR@", str(out_dir))
                 .replace("@OUTBASE@", out_base)
@@ -532,10 +539,22 @@ def run_nuitka(product_dir: Path, staging: Path, cfg: dict, ico: Path) -> Path:
 
 
 def build_windows(product_dir: str, no_installer: bool = False, clean: bool = False,
-                  use_nuitka: bool = False):
-    """Главная функция сборки Windows."""
+                  use_nuitka: bool = False, no_activation: bool = False):
+    """Главная функция сборки Windows.
+
+    no_activation=True — сборка БЕЗ АКТИВАЦИИ (демо / проверка / свой ПК): программа
+    открывается сразу, контент не шифруется, _secret.py не нужен и в сборку не кладётся.
+    Отдельный AppId и имя файла (…-noact) — не конфликтует с обычной версией.
+    ⚠ Такую сборку можно свободно копировать — не раздавайте её как продажную.
+    """
     product_dir = Path(product_dir).resolve()
     cfg = load_product(product_dir)
+    if no_activation:
+        cfg = json.loads(json.dumps(cfg))
+        cfg.setdefault("security", {})["skip_activation"] = True
+        cfg.setdefault("activation", {})["class_code"] = False
+        cfg["_build_suffix"] = "-noact"
+        log("Режим БЕЗ АКТИВАЦИИ: экран активации отключён, контент не шифруется")
 
     engine = (cfg.get("engine", "webview2") or "webview2").lower()
     if use_nuitka and engine != "qt":
@@ -554,6 +573,11 @@ def build_windows(product_dir: str, no_installer: bool = False, clean: bool = Fa
                 log(f"Удалено: {p}")
 
     staging = prepare_staging(product_dir, cfg)
+    if no_activation:
+        cfg_out = {k: v for k, v in cfg.items() if not k.startswith("_")}
+        (staging / "product.json").write_text(json.dumps(cfg_out, ensure_ascii=False, indent=2), encoding="utf-8")
+        if (staging / "_secret.py").exists():
+            (staging / "_secret.py").unlink()
     ico = make_ico(staging)
     if cfg.get("security", {}).get("skip_activation", False):
         log("skip_activation — контент не шифруется")

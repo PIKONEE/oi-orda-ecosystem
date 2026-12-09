@@ -54,5 +54,10 @@ python main.py --device-info     # отпечаток/статус (поддер
 cd ../../product-core && python -m build ../products/it-lab --windows
 ```
 
+**Сборка без активации на Windows (демо / свой ПК):** двойной щелчок по
+`products/it-lab/build-windows-noact.bat` — сам поставит Python-библиотеки и Inno Setup и соберёт
+`builds/windows/Itlab-Setup-1.0.0-noact.exe` (= `python -m build ../products/it-lab --windows --no-activation`).
+Такая сборка не шифрует контент и копируется свободно — не для продажи.
+
 Правка курса/испытаний/справочника: меняй `web/course/*.json` → `validate_course.py` → `npm run build`.
 Правка Python-части (`web/py`) — тоже через `npm run build` (упаковывается в `content/assets/pylib.json`).

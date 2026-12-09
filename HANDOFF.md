@@ -65,6 +65,8 @@ git checkout claude/exciting-heisenberg-qhnh6s
   (корневой ключ!), `server.keys`, `products/*/_secret.py`, `activation.db`. Без
   `ecosystem.keys` нельзя выпускать лицензии и шифровать сборки.
 - Собрать установщик можно сразу: собранный бандл `products/it-lab/content/` лежит в git.
+- **Быстрая сборка без активации (Windows):** двойной щелчок `products/it-lab/build-windows-noact.bat`
+  → `products/it-lab/builds/windows/Itlab-Setup-1.0.0-noact.exe` (демо, не для продажи).
 - Менять интерфейс/курс: `cd products/it-lab/web && npm install` (один раз), затем
   `npm run build`, `python3 tools/validate_course.py`, `python3 tools/serve.py`
   (http://127.0.0.1:8765), `node tools/e2e.cjs` (нужен Playwright).

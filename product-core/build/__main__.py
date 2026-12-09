@@ -9,6 +9,7 @@
     python -m build <путь> --clean                          # Очистить перед сборкой
     python -m build <путь> --android --debug                # Android debug
     python -m build <путь> --no-installer                   # Win без Inno Setup
+    python -m build <путь> --windows --no-activation        # Win БЕЗ АКТИВАЦИИ (демо, свой ПК)
 """
 
 import argparse
@@ -27,6 +28,8 @@ def main():
     ap.add_argument("--clean", action="store_true", help="Очистить перед сборкой")
     ap.add_argument("--debug", "-d", action="store_true", help="Android debug build")
     ap.add_argument("--no-installer", action="store_true", help="Без Inno Setup")
+    ap.add_argument("--no-activation", action="store_true",
+                    help="Без экрана активации и без шифрования (демо/проверка; не для продажи)")
     ap.add_argument("--nuitka", action="store_true",
                     help="Защищённый режим: компиляция в машинный код (медленнее)")
     args = ap.parse_args()
@@ -45,7 +48,7 @@ def main():
         try:
             from .windows import build_windows
             bundle = build_windows(args.product_dir, args.no_installer, args.clean,
-                                   use_nuitka=args.nuitka)
+                                   use_nuitka=args.nuitka, no_activation=args.no_activation)
             results["windows"] = ("✅", str(bundle))
         except Exception as e:
             results["windows"] = ("❌", str(e))
