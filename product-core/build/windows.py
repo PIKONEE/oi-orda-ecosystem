@@ -310,8 +310,15 @@ def encrypt_content_dir(staging: Path, product_id: int):
 
 
 def _find_iscc():
-    for c in (r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
-              r"C:\Program Files\Inno Setup 6\ISCC.exe"):
+    # Те же места, что проверяет build-windows-noact.bat. winget без прав администратора
+    # ставит Inno Setup для пользователя — в %LocalAppData%\Programs\Inno Setup 6.
+    cands = [os.path.join(os.environ.get(var, ""), "Inno Setup 6", "ISCC.exe")
+             for var in ("ProgramFiles(x86)", "ProgramFiles") if os.environ.get(var)]
+    cands += [r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+              r"C:\Program Files\Inno Setup 6\ISCC.exe"]
+    if os.environ.get("LOCALAPPDATA"):
+        cands.append(os.path.join(os.environ["LOCALAPPDATA"], "Programs", "Inno Setup 6", "ISCC.exe"))
+    for c in cands:
         if os.path.exists(c):
             return c
     return shutil.which("ISCC")
