@@ -23,7 +23,9 @@ const S = {
   profile: null,
   progress: { tasks: {}, xp: 0, last: null },
   files: [],
-  view: "course",          // course | sandbox | teacher | settings
+  view: "course",          // course | sandbox | reference | awards | teacher | settings
+  track: "course",         // в разделе course: "course" (модули) | "challenges" (испытания)
+  refTopic: null, refQuery: "",
   courseTab: "home",       // home | theory | example | code
   lessonId: null,
   taskId: null,
@@ -39,7 +41,7 @@ const S = {
   license: null,
   expandedMods: new Set(),
 };
-const IDX = { mods: [], lessons: new Map(), tasks: new Map(), order: [], totalTasks: 0 };
+const IDX = { mods: [], lessons: new Map(), tasks: new Map(), order: [], totalTasks: 0, ch: null, chOrder: [], ref: [] };
 
 let editor, blocksPreview, py, turtleView, gameView, uiView;
 let blocks = null, blocksFor = null, blocksMod = null;
@@ -81,6 +83,28 @@ function indexCourse(course) {
     });
   });
   IDX.totalTasks = IDX.order.length;
+  if (course.challenges) {
+    const mod = course.challenges;
+    IDX.ch = mod;
+    mod.lessons.forEach((les, li) => {
+      IDX.lessons.set(les.id, { les, mod, mi: -1, li, ch: true });
+      les.tasks.forEach((task, ti) => {
+        IDX.tasks.set(task.id, { task, les, mod, mi: -1, li, ti, ch: true });
+        IDX.chOrder.push(task.id);
+      });
+    });
+  }
+  IDX.ref = (course.reference && course.reference.topics) || [];
+}
+const isCh = (tid) => { const x = IDX.tasks.get(tid); return !!(x && x.ch); };
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+function dailyId(date = today()) {
+  // задача дня: одна на всех в этот день (уровни 1–2), детерминированно по дате
+  const pool = IDX.chOrder.filter((id) => !IDX.tasks.get(id).les.id.endsWith("-3"));
+  if (!pool.length) return null;
+  let h = 0;
+  for (const ch of date) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return pool[h % pool.length];
 }
 const P = (tid) => (S.progress.tasks[tid] ||= {});
 const isDone = (tid) => !!(S.progress && S.progress.tasks[tid] && S.progress.tasks[tid].done);
@@ -139,8 +163,12 @@ function setupSashes() {
 
 // ═══════════════════════════ Каркас: активность, заголовок, статус ═══════════════════════════
 function renderActivity() {
-  const items = [["course", "book", t("course")], ["sandbox", "files", t("sandbox")], ["teacher", "teacher", t("teacher")]];
-  $("#activity").innerHTML = items.map(([v, ic, lbl]) => `<button class="act-btn ${S.view === v ? "on" : ""}" data-view="${v}" title="${esc(lbl)}" aria-label="${esc(lbl)}">${icon(ic)}</button>`).join("")
+  const items = [["course", "book", t("course")], ["challenges", "flame", t("challenges")], ["reference", "search", t("reference")],
+                 ["sandbox", "files", t("sandbox")], ["awards", "trophy", t("awards")], ["teacher", "teacher", t("teacher")]];
+  const on = (v) => (v === "course" || v === "challenges") ? S.view === "course" && S.track === v : S.view === v;
+  const dId = dailyId();
+  const badge = (v) => v === "challenges" && dId && !isDone(dId) ? `<span class="act-dot"></span>` : "";
+  $("#activity").innerHTML = items.map(([v, ic, lbl]) => `<button class="act-btn ${on(v) ? "on" : ""}" data-view="${v}" title="${esc(lbl)}" aria-label="${esc(lbl)}">${icon(ic)}${badge(v)}</button>`).join("")
     + `<div class="act-spacer"></div>`
     + `<button class="act-btn" data-act="user" title="${esc(t("switchUser"))}" aria-label="${esc(t("switchUser"))}"><span class="avatar">${esc(initials(S.profile && S.profile.name))}</span></button>`
     + `<button class="act-btn ${S.view === "settings" ? "on" : ""}" data-view="settings" title="${esc(t("settings"))}" aria-label="${esc(t("settings"))}">${icon("gear")}</button>`;
@@ -149,16 +177,16 @@ function renderActivity() {
 function renderTitle() {
   const parts = [];
   if (S.view === "course") {
-    parts.push(`<button data-go="home">${esc(t("course"))}</button>`);
+    parts.push(`<button data-go="home">${esc(t(S.track === "challenges" ? "challenges" : "course"))}</button>`);
     const l = curLesson();
+    if (l && !l.ch) parts.push(icon("chevron"), `<button data-go="mod" data-id="${l.mod.id}">${esc(L(l.mod.title))}</button>`);
     if (l) {
-      parts.push(icon("chevron"), `<button data-go="mod" data-id="${l.mod.id}">${esc(L(l.mod.title))}</button>`);
       parts.push(icon("chevron"), `<button data-go="lesson" data-id="${l.les.id}" class="${S.courseTab === "theory" ? "cur" : ""}">${esc(L(l.les.title))}</button>`);
       const tk = curTask();
       if (tk && S.courseTab === "code") parts.push(icon("chevron"), `<button class="cur" data-go="task" data-id="${tk.task.id}">${esc(L(tk.task.title))}</button>`);
     }
   } else {
-    parts.push(`<button class="cur">${esc(t(S.view === "sandbox" ? "sandbox" : S.view))}</button>`);
+    parts.push(`<button class="cur">${esc(t(S.view))}</button>`);
   }
   $("#crumbs").innerHTML = parts.join("");
   $("#omnibox").innerHTML = `${icon("search")}<span>${esc(t("palette"))}</span><kbd>Ctrl P</kbd>`;
@@ -194,6 +222,39 @@ function statusIcon(done, part) { return done ? icon("checkCircle", "st-done") :
 
 function renderSidebar() {
   const sb = $("#sidebar");
+  if (S.view === "course" && S.track === "challenges") {
+    const dId = dailyId();
+    const d = dId ? IDX.tasks.get(dId) : null;
+    const all = statsOf(IDX.chOrder.map((id) => IDX.tasks.get(id).task));
+    const lv = (IDX.ch ? IDX.ch.lessons : []).map((les) => {
+      const ls = lessonStats(les);
+      const items = les.tasks.map((tk, ti) => `<li><button style="--lvl:1.6" class="${S.taskId === tk.id && S.courseTab === "code" ? "cur" : ""}" data-task="${tk.id}">${statusIcon(isDone(tk.id), false)}<span class="lbl">${ti + 1}. ${esc(L(tk.title))}</span><span class="cnt">${tk.xp || 15}</span></button></li>`).join("");
+      return `<li class="mod open"><button data-lesson="${les.id}" style="--lvl:0" class="${S.lessonId === les.id && S.courseTab === "theory" ? "cur" : ""}">${icon("flame", "lvl-" + les.id.slice(-1))}<span class="lbl">${esc(L(les.title))}</span><span class="cnt">${ls.done}/${ls.total}</span></button><ul class="tree">${items}</ul></li>`;
+    }).join("");
+    sb.innerHTML = `<div class="side-head"><span class="grow">${esc(t("challenges"))}</span></div>
+      <div class="side-scroll">
+        ${d ? `<button class="daily ${isDone(dId) ? "done" : ""}" data-task="${dId}"><span class="d-k">${icon("flame")}${esc(t("daily"))}</span><span class="d-t">${esc(L(d.task.title))}</span><span class="d-s">${esc(isDone(dId) ? t("dailyDone") : t("dailyBonus"))}</span></button>` : ""}
+        <div class="side-summary"><div class="row"><span>${esc(t("solved"))}</span><strong>${all.done} / ${all.total}</strong></div><div class="bar"><i style="width:${all.pct}%"></i></div></div>
+        <ul class="tree">${lv}</ul>
+      </div>`;
+    return;
+  }
+  if (S.view === "reference") {
+    const q = S.refQuery.trim().toLowerCase();
+    const topics = IDX.ref.filter((tp) => !q || refMatch(tp, q).length);
+    sb.innerHTML = `<div class="side-head"><span class="grow">${esc(t("reference"))}</span></div>
+      <div class="side-search">${icon("search")}<input id="refSearch" placeholder="${esc(t("refSearch"))}" value="${esc(S.refQuery)}" spellcheck="false" autocomplete="off" aria-label="${esc(t("refSearch"))}"></div>
+      <div class="side-scroll"><ul class="tree">${topics.map((tp) => `<li><button style="--lvl:.6" class="${S.refTopic === tp.id && !q ? "cur" : ""}" data-ref="${tp.id}">${icon(tp.icon)}<span class="lbl">${esc(L(tp.title))}</span><span class="cnt">${q ? refMatch(tp, q).length : (tp.cards || []).length}</span></button></li>`).join("") || `<li class="empty">${icon("info")}<span>${esc(t("noResults"))}</span></li>`}</ul></div>`;
+    return;
+  }
+  if (S.view === "awards") {
+    const lv = levelOf(S.progress.xp || 0);
+    const earned = awardsEarned();
+    sb.innerHTML = `<div class="side-head"><span class="grow">${esc(t("awards"))}</span></div>
+      <div class="side-scroll"><div class="side-summary"><div class="row"><span>${esc(L(lv.cur.name))}</span><strong>${S.progress.xp || 0} XP</strong></div><div class="bar"><i style="width:${lv.pct}%"></i></div></div>
+      <div class="side-summary"><div class="row"><span>${esc(t("badges"))}</span><strong>${earned.size} / ${AWARDS.length}</strong></div><div class="bar ok"><i style="width:${Math.round(earned.size * 100 / AWARDS.length)}%"></i></div></div></div>`;
+    return;
+  }
   if (S.view === "course") {
     const all = statsOf(IDX.order.map((id) => IDX.tasks.get(id).task));
     const rows = IDX.mods.map((mod, mi) => {
@@ -238,7 +299,7 @@ function renderSidebar() {
 function renderTabs() {
   const tabs = [];
   if (S.view === "course") {
-    tabs.push(["home", "book", t("course"), "ic-doc"]);
+    tabs.push(["home", S.track === "challenges" ? "flame" : "book", t(S.track === "challenges" ? "challenges" : "course"), "ic-doc"]);
     const l = curLesson();
     if (l) {
       tabs.push(["theory", "doc", L(l.les.title), "ic-doc"]);
@@ -250,7 +311,9 @@ function renderTabs() {
     const f = S.files.find((x) => x.id === S.fileId);
     $("#tabs").innerHTML = f ? `<button class="tab on">${icon("code", "ic-py")}<span>${esc(f.name)}.py</span></button>` : "";
   } else {
-    $("#tabs").innerHTML = `<button class="tab on">${icon(S.view === "teacher" ? "users" : "gear", "ic-doc")}<span>${esc(S.view === "teacher" ? t("journal") : t("settings"))}</span></button>`;
+    const tb = { teacher: ["users", t("journal")], settings: ["gear", t("settings")], awards: ["trophy", t("awards")],
+                 reference: ["search", (IDX.ref.find((x) => x.id === S.refTopic) && !S.refQuery ? L(IDX.ref.find((x) => x.id === S.refTopic).title) : t("reference"))] }[S.view] || ["doc", ""];
+    $("#tabs").innerHTML = `<button class="tab on">${icon(tb[0], "ic-doc")}<span>${esc(tb[1])}</span></button>`;
   }
 }
 
@@ -320,7 +383,28 @@ function codeBlock(code, opts = {}) {
     ${opts.open !== false ? `<button class="btn" data-act="openCode" data-code="${esc(encodeURIComponent(code))}">${icon("play")}<span>${esc(t("openExample"))}</span></button>` : ""}</div></div>`;
 }
 
+function renderChallengesHome() {
+  const dId = dailyId();
+  const d = dId ? IDX.tasks.get(dId) : null;
+  const ch = IDX.ch;
+  if (!ch) { $("#paneDoc").innerHTML = `<div class="doc"><h1>${esc(t("challenges"))}</h1></div>`; return; }
+  const all = statsOf(IDX.chOrder.map((id) => IDX.tasks.get(id).task));
+  $("#paneDoc").innerHTML = `<div class="doc">
+    <h1>${esc(L(ch.title))}</h1>
+    <p class="lead">${esc(L(ch.summary))}</p>
+    ${d ? `<div class="continue daily-card"><div class="c-text"><div class="c-kicker">${icon("flame")} ${esc(t("daily"))} · ${esc(L(d.les.title))} · ${esc(isDone(dId) ? t("dailyDone") : t("dailyBonus"))}</div>
+      <div class="c-title">${esc(L(d.task.title))}</div></div>
+      <button class="btn primary lg" data-act="openTask" data-id="${dId}">${esc(isDone(dId) ? t("openAgain") : t("accept"))}${icon("arrowRight")}</button></div>` : ""}
+    <div class="stats"><div class="stat"><b>${all.done}</b><span>${esc(t("solved"))}</span></div>
+      <div class="stat"><b>${all.total - all.done}</b><span>${esc(t("waiting"))}</span></div>
+      <div class="stat"><b>${Object.keys(S.progress.daily || {}).length}</b><span>${esc(t("dailySolved"))}</span></div></div>
+    <h2>${esc(t("levels"))}</h2>
+    <div class="mod-list">${ch.lessons.map((les) => { const st = lessonStats(les); return `<button class="mod-row" data-lesson="${les.id}"><span class="n">${icon("flame", "lvl-" + les.id.slice(-1))}</span><span><span class="t">${esc(L(les.title))}</span><div class="s">${esc(L(les.theory).replace(/[*`#>]/g, "").slice(0, 120))}…</div></span><div class="bar ${st.pct === 100 ? "ok" : ""}"><i style="width:${st.pct}%"></i></div><span class="p">${st.done}/${st.total}</span></button>`; }).join("")}</div>
+  </div>`;
+}
+
 function renderHome() {
+  if (S.track === "challenges") return renderChallengesHome();
   const next = IDX.tasks.get(nextTaskId());
   const all = statsOf(IDX.order.map((id) => IDX.tasks.get(id).task));
   const started = all.done > 0;
@@ -361,6 +445,153 @@ function renderTheory() {
   $("#paneDoc").scrollTop = 0;
 }
 
+// ═══════════════════════════ Справочник ═══════════════════════════
+function refMatch(tp, q) {
+  return (tp.cards || []).filter((c) => (L(tp.title) + " " + L(c.title) + " " + L(c.text) + " " + (c.code || "")).toLowerCase().includes(q));
+}
+
+function renderReference() {
+  const q = S.refQuery.trim().toLowerCase();
+  const card = (c) => `<section class="ref-card"><h3>${esc(L(c.title))}</h3><div class="md">${renderMd(L(c.text), (x) => codeBlock(x))}</div>${c.code ? codeBlock(c.code) : ""}</section>`;
+  let html;
+  if (q) {
+    const hits = IDX.ref.flatMap((tp) => refMatch(tp, q).map((c) => ({ tp, c })));
+    html = `<h1>${esc(t("refResults", { q: S.refQuery.trim() }))}</h1><p class="lead">${hits.length} · ${esc(t("reference"))}</p>
+      ${hits.length ? hits.map(({ tp, c }) => `<div class="ref-from">${icon(tp.icon)}${esc(L(tp.title))}</div>${card(c)}`).join("") : `<div class="empty">${icon("search")}<span>${esc(t("noResults"))}</span></div>`}`;
+  } else {
+    const tp = IDX.ref.find((x) => x.id === S.refTopic) || IDX.ref[0];
+    if (!tp) { $("#paneDoc").innerHTML = `<div class="doc"><h1>${esc(t("reference"))}</h1></div>`; return; }
+    S.refTopic = tp.id;
+    const i = IDX.ref.indexOf(tp);
+    const prev = IDX.ref[i - 1], next = IDX.ref[i + 1];
+    html = `<div class="meta">${icon(tp.icon)}<span>${esc(t("reference"))}</span><span>·</span><span>${i + 1} / ${IDX.ref.length}</span></div>
+      <h1>${esc(L(tp.title))}</h1>${(tp.cards || []).map(card).join("")}
+      <div class="doc-actions">${prev ? `<button class="btn" data-ref="${prev.id}">${icon("arrowLeft")}${esc(L(prev.title))}</button>` : ""}<span style="flex:1"></span>${next ? `<button class="btn" data-ref="${next.id}">${esc(L(next.title))}${icon("arrowRight")}</button>` : ""}</div>`;
+  }
+  $("#paneDoc").innerHTML = `<div class="doc ref">${html}</div>`;
+  $("#paneDoc").scrollTop = 0;
+}
+
+// ═══════════════════════════ Достижения ═══════════════════════════
+const LEVELS = [
+  [0, "Новичок", "Жаңадан бастаушы"], [100, "Ученик", "Үйренуші"], [300, "Кодер", "Кодер"],
+  [700, "Программист", "Бағдарламашы"], [1200, "Мастер", "Шебер"], [2000, "Гуру", "Гуру"], [3000, "Легенда", "Аңыз"],
+].map(([xp, ru, kz]) => ({ xp, name: { ru, kz } }));
+
+function levelOf(xp) {
+  let i = 0;
+  while (i + 1 < LEVELS.length && xp >= LEVELS[i + 1].xp) i++;
+  const cur = LEVELS[i], next = LEVELS[i + 1];
+  const pct = next ? Math.round((xp - cur.xp) * 100 / (next.xp - cur.xp)) : 100;
+  return { i, cur, next, pct };
+}
+
+function streakDays(days) {
+  const set = new Set(days || []);
+  let n = 0;
+  const d = new Date();
+  for (;;) {
+    const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    if (!set.has(k)) break;
+    n++; d.setDate(d.getDate() - 1);
+  }
+  return n;
+}
+
+function awardCtx() {
+  const st = S.progress.stats || {};
+  const courseDone = IDX.order.filter(isDone).length;
+  const chDone = IDX.chOrder.filter(isDone).length;
+  const olymp = IDX.chOrder.filter((id) => isDone(id) && IDX.tasks.get(id).les.id.endsWith("-3")).length;
+  const modsDone = IDX.mods.filter((m) => { const x = modStats(m); return x.total && x.done === x.total; }).length;
+  const m00 = IDX.mods[0] ? modStats(IDX.mods[0]) : { done: 0, total: 1 };
+  return { st, courseDone, chDone, olymp, modsDone, m00full: m00.total && m00.done === m00.total,
+           daily: Object.keys(S.progress.daily || {}).length, streak: streakDays(st.days), files: S.files.length };
+}
+
+const A = (id, ic, ru, kz, dru, dkz, test) => ({ id, icon: ic, title: { ru, kz }, desc: { ru: dru, kz: dkz }, test });
+const AWARDS = [
+  A("first_run", "play", "Привет, мир!", "Сәлем, әлем!", "Запусти свою первую программу", "Алғашқы бағдарламаңды іске қос", (c) => (c.st.runs || 0) >= 1),
+  A("first_task", "check", "Первый шаг", "Алғашқы қадам", "Реши первое задание курса", "Курстың алғашқы тапсырмасын шеш", (c) => c.courseDone >= 1),
+  A("tasks_10", "flame", "Разогрев", "Қыздыру", "Реши 10 заданий курса", "Курстың 10 тапсырмасын шеш", (c) => c.courseDone >= 10),
+  A("tasks_50", "trophy", "Упорство", "Табандылық", "Реши 50 заданий курса", "Курстың 50 тапсырмасын шеш", (c) => c.courseDone >= 50),
+  A("tasks_100", "trophy", "Сотня", "Жүздік", "Реши 100 заданий курса", "Курстың 100 тапсырмасын шеш", (c) => c.courseDone >= 100),
+  A("module_1", "book", "Модуль пройден", "Модуль аяқталды", "Пройди любой модуль целиком", "Кез келген модульді толық өт", (c) => c.modsDone >= 1),
+  A("blocks", "blocks", "Мастер блоков", "Блоктар шебері", "Реши все задания модуля с блоками", "Блоктар модулінің барлық тапсырмасын шеш", (c) => c.m00full),
+  A("graduate", "teacher", "Выпускник", "Түлек", "Пройди весь курс Python", "Python курсын толық өт", (c) => IDX.totalTasks && c.courseDone >= IDX.totalTasks),
+  A("first_try", "key", "Снайпер", "Мерген", "Реши 10 заданий с первой попытки", "10 тапсырманы бірінші әрекеттен шеш", (c) => (c.st.firstTry || 0) >= 10),
+  A("no_hints", "bulb", "Сам справлюсь", "Өзім шешемін", "Реши 20 заданий без подсказок", "20 тапсырманы кеңессіз шеш", (c) => (c.st.noHint || 0) >= 20),
+  A("artist", "turtle", "Художник", "Суретші", "Нарисуй черепашкой 5 рисунков", "Тасбақамен 5 сурет сал", (c) => (c.st.turtleRuns || 0) >= 5),
+  A("gamedev", "gamepad", "Геймдизайнер", "Ойын жасаушы", "Запусти свою игру", "Өз ойыныңды іске қос", (c) => (c.st.gameRuns || 0) >= 1),
+  A("appmaker", "window", "Разработчик", "Әзірлеуші", "Запусти приложение с кнопками", "Батырмалы қосымшаны іске қос", (c) => (c.st.uiRuns || 0) >= 1),
+  A("debugger", "bug", "Детектив", "Детектив", "Разбери программу по шагам 10 раз", "Бағдарламаны 10 рет қадаммен талда", (c) => (c.st.traces || 0) >= 10),
+  A("author", "files", "Автор", "Автор", "Создай 3 своих программы", "3 өз бағдарламаңды жаса", (c) => c.files >= 3),
+  A("challenger", "flame", "Испытатель", "Сынақшы", "Реши 5 испытаний", "5 сынақты шеш", (c) => c.chDone >= 5),
+  A("olympiad", "trophy", "Олимпиец", "Олимпиадашы", "Реши 3 олимпиадных испытания", "3 олимпиадалық сынақты шеш", (c) => c.olymp >= 3),
+  A("daily_3", "exam", "Каждый день", "Күн сайын", "Реши 3 задачи дня", "3 күн есебін шеш", (c) => c.daily >= 3),
+  A("streak_3", "flame", "Три дня подряд", "Қатарынан үш күн", "Занимайся 3 дня подряд", "Қатарынан 3 күн оқы", (c) => c.streak >= 3),
+  A("streak_7", "flame", "Неделя подряд", "Қатарынан бір апта", "Занимайся 7 дней подряд", "Қатарынан 7 күн оқы", (c) => c.streak >= 7),
+];
+
+function awardsEarned() {
+  const c = awardCtx();
+  return new Set(AWARDS.filter((a) => { try { return a.test(c); } catch (_) { return false; } }).map((a) => a.id));
+}
+
+function checkAwards() {
+  if (!S.profile) return;
+  const got = awardsEarned();
+  const known = new Set(S.progress.awards || []);
+  const fresh = [...got].filter((id) => !known.has(id));
+  if (!fresh.length) return;
+  S.progress.awards = [...got];
+  saveProgress();
+  fresh.forEach((id, i) => {
+    const a = AWARDS.find((x) => x.id === id);
+    setTimeout(() => toast(`<b>${esc(t("newBadge"))}</b> · ${esc(L(a.title))}`, "ok", a.icon), 900 + i * 700);
+  });
+  renderActivity();
+}
+
+function bumpStat(key, n = 1) {
+  if (!S.profile) return;
+  const st = (S.progress.stats ||= {});
+  st[key] = (st[key] || 0) + n;
+  saveProgress();
+  checkAwards();
+}
+
+function markToday() {
+  const st = (S.progress.stats ||= {});
+  const d = today();
+  st.days = [...new Set([...(st.days || []), d])].slice(-60);
+}
+
+function renderAwards() {
+  const xp = S.progress.xp || 0;
+  const lv = levelOf(xp);
+  const earned = awardsEarned();
+  const c = awardCtx();
+  $("#paneDoc").innerHTML = `<div class="doc">
+    <h1>${esc(t("awards"))}</h1>
+    <div class="level-card">
+      <div class="lv-badge">${lv.i + 1}</div>
+      <div class="lv-text"><div class="lv-name">${esc(L(lv.cur.name))}</div>
+        <div class="lv-sub">${lv.next ? esc(t("toNext", { n: lv.next.xp - xp, name: L(lv.next.name) })) : esc(t("maxLevel"))}</div>
+        <div class="bar"><i style="width:${lv.pct}%"></i></div></div>
+      <div class="lv-xp"><b>${xp}</b><span>XP</span></div>
+    </div>
+    <div class="stats"><div class="stat"><b>${c.courseDone}</b><span>${esc(t("statTasks"))}</span></div>
+      <div class="stat"><b>${c.chDone}</b><span>${esc(t("challenges"))}</span></div>
+      <div class="stat"><b>${c.streak}</b><span>${esc(t("streak"))}</span></div>
+      <div class="stat"><b>${earned.size} / ${AWARDS.length}</b><span>${esc(t("badges"))}</span></div></div>
+    <h2>${esc(t("badges"))}</h2>
+    <div class="badges">${AWARDS.map((a) => `<div class="badge ${earned.has(a.id) ? "got" : "locked"}"><span class="b-ic">${icon(earned.has(a.id) ? a.icon : "lock")}</span><span><b>${esc(L(a.title))}</b><small>${esc(L(a.desc))}</small></span></div>`).join("")}</div>
+    <h2>${esc(t("levels"))}</h2>
+    <div class="lv-list">${LEVELS.map((x, i) => `<div class="lv-row ${i <= lv.i ? "got" : ""}"><span class="lv-n">${i + 1}</span><span class="lv-l">${esc(L(x.name))}</span><span class="lv-x">${x.xp} XP</span></div>`).join("")}</div>
+  </div>`;
+}
+
 // ═══════════════════════════ Панель «Задание» ═══════════════════════════
 function renderTaskPanel() {
   const host = $("#apTask");
@@ -388,8 +619,9 @@ function renderTaskPanel() {
 }
 
 function nextAfter(tid) {
-  const i = IDX.order.indexOf(tid);
-  return i >= 0 && i < IDX.order.length - 1 ? IDX.order[i + 1] : null;
+  const order = isCh(tid) ? IDX.chOrder : IDX.order;
+  const i = order.indexOf(tid);
+  return i >= 0 && i < order.length - 1 ? order[i + 1] : null;
 }
 
 // ═══════════════════════════ Редактор: что сейчас открыто ═══════════════════════════
@@ -439,12 +671,19 @@ async function ensureBlocks(task) {
 
 // ═══════════════════════════ Навигация ═══════════════════════════
 function setView(v) {
-  if (v === S.view && v !== "course") return;
+  if (v === "course" || v === "challenges") return openHome(v);
+  if (v === S.view) return;
   S.view = v;
+  if (v === "reference" && !S.refTopic && IDX.ref[0]) S.refTopic = IDX.ref[0].id;
   renderAll();
 }
 
-function openHome() {
+function openHome(track) {
+  if (track && track !== S.track) {
+    S.track = track;
+    const l = curLesson();
+    if (l && !!l.ch !== (track === "challenges")) { S.lessonId = null; S.taskId = null; S.lastCheck = null; S.trace = null; S.example = ""; }
+  }
   S.view = "course"; S.courseTab = "home";
   renderAll();
 }
@@ -453,6 +692,7 @@ function openLesson(lid, tab = "theory") {
   const l = IDX.lessons.get(lid);
   if (!l) return;
   S.view = "course";
+  S.track = l.ch ? "challenges" : "course";
   if (S.lessonId !== lid) {
     S.lessonId = lid;
     S.example = "";
@@ -474,6 +714,7 @@ function openTask(tid) {
   if (S.lessonId !== tk.les.id) { S.lessonId = tk.les.id; S.example = ""; }
   S.taskId = tid;
   S.view = "course";
+  S.track = tk.ch ? "challenges" : "course";
   S.courseTab = "code";
   S.lastCheck = null;
   S.trace = null;
@@ -523,13 +764,17 @@ function renderEditorArea() {
       <h2>${esc(t("templates"))}</h2><div class="mod-list">${TEMPLATES.map((tp, i) => `<button class="mod-row" data-tpl="${tp.id}"><span class="n">${icon(tp.icon)}</span><span class="t">${esc(L(tp.title))}</span><span></span><span class="p">${icon("arrowRight")}</span></button>`).join("")}</div></div>`; }
   } else if (S.view === "teacher") {
     showPane("doc"); renderTeacher();
+  } else if (S.view === "reference") {
+    showPane("doc"); renderReference();
+  } else if (S.view === "awards") {
+    showPane("doc"); renderAwards();
   } else {
     showPane("doc"); renderSettings();
   }
 }
 
 function renderAll() {
-  const docView = S.view === "teacher" || S.view === "settings";
+  const docView = ["teacher", "settings", "reference", "awards"].includes(S.view);
   $("#app").classList.toggle("doc-view", docView);
   renderActivity();
   renderTitle();
@@ -620,6 +865,11 @@ function showOut(kind) {
 }
 
 function onPyEvent({ kind, payload }) {
+  if (S._runKinds && !S._runKinds.has(kind)) {
+    S._runKinds.add(kind);
+    const stat = { turtle: "turtleRuns", game_start: "gameRuns", ui: "uiRuns" }[kind];
+    if (stat) bumpStat(stat);
+  }
   if (kind === "turtle") { showOut("turtle"); turtleView.push(payload); }
   else if (kind === "game_start") { showOut("game"); gameView.start(payload); if (payload.fps) S._gameFps = payload.fps; }
   else if (kind === "game") { if (S.outKind !== "game") showOut("game"); gameView.pushFrame(payload); }
@@ -680,6 +930,8 @@ async function runCode() {
   showPanel("terminal");
   termClear();
   resetOutputs();
+  S._runKinds = new Set();
+  bumpStat("runs");
   const r = await py.run(code, stdin);
   if (r && r.error) termError(r.error);
   else if (r && r.async) {
@@ -706,10 +958,23 @@ async function checkCode() {
   pr.lastAt = Date.now();
   if (r.passed && !pr.done) {
     pr.done = true; pr.doneAt = Date.now();
-    S.progress.xp = (S.progress.xp || 0) + (tk.task.xp || 10);
+    const lvBefore = levelOf(S.progress.xp || 0).i;
+    let gain = tk.task.xp || 10;
+    const st = (S.progress.stats ||= {});
+    if (pr.tries === 1) st.firstTry = (st.firstTry || 0) + 1;
+    if (!pr.hints) st.noHint = (st.noHint || 0) + 1;
+    if (tk.task.id === dailyId() && !(S.progress.daily || {})[today()]) {
+      (S.progress.daily ||= {})[today()] = tk.task.id;
+      gain += 10;
+      setTimeout(() => toast(`<b>${esc(t("daily"))}</b> · ${esc(t("levelUp", { xp: 10 }))}`, "ok", "flame"), 500);
+    }
+    S.progress.xp = (S.progress.xp || 0) + gain;
     toast(`<b>${esc(t("passed"))}</b> · ${esc(t("levelUp", { xp: tk.task.xp || 10 }))}`, "ok", "trophy");
+    const lvAfter = levelOf(S.progress.xp).i;
+    if (lvAfter > lvBefore) setTimeout(() => toast(`<b>${esc(t("newLevel"))}</b> · ${esc(L(LEVELS[lvAfter].name))}`, "ok", "trophy"), 1200);
+    checkAwards();
     const ms = modStats(tk.mod);
-    if (ms.done === ms.total) setTimeout(() => toast(`<b>${esc(t("allDone"))}</b> · ${esc(L(tk.mod.title))}`, "ok", "trophy"), 700);
+    if (!tk.ch && ms.done === ms.total) setTimeout(() => toast(`<b>${esc(t("allDone"))}</b> · ${esc(L(tk.mod.title))}`, "ok", "trophy"), 700);
   }
   saveProgress();
   const firstErr = r.error || (r.tests.find((x) => x.error && !x.hidden) || {}).error;
@@ -776,6 +1041,7 @@ async function stepCode() {
   const r = await py.trace(code, stdinT);
   if (!r) return;
   S.trace = r; S.traceCode = code; S.stepIdx = 0;
+  bumpStat("traces");
   if (r.error) termError(r.error);
   if (!r.steps.length) { showPanel("terminal"); renderToolbar(); return; }
   showPanel("debug");
@@ -843,6 +1109,7 @@ function newFile(name, code) {
   const f = { id: uid(), name: cleanName(n), code: code || "print(\"Привет, IT Lab!\")\n", updated: Date.now() };
   S.files.push(f);
   saveFiles();
+  setTimeout(checkAwards, 300);
   S.view = "sandbox"; S.fileId = f.id;
   renderAll();
 }
@@ -924,6 +1191,9 @@ async function selectProfile(pid) {
   store.set("lastProfile", p.id, 50);
   S.progress = await store.get("progress." + p.id, { tasks: {}, xp: 0, last: null });
   S.progress.tasks ||= {};
+  markToday();
+  saveProgress();
+  setTimeout(checkAwards, 1500);
   S.files = await store.get("files." + p.id, []);
   S.fileId = S.files[0] ? S.files[0].id : null;
   S.lessonId = null; S.taskId = null; S.lastCheck = null; S.trace = null; S.example = "";
@@ -970,12 +1240,12 @@ async function renderTeacher() {
     const done = (id) => !!(pr.tasks && pr.tasks[id] && pr.tasks[id].done);
     const mods = IDX.mods.map((m) => { const ids = m.lessons.flatMap((l) => l.tasks.map((x) => x.id)); const d = ids.filter(done).length; return ids.length ? d / ids.length : 0; });
     const total = IDX.order.filter(done).length;
-    rows.push({ p, mods, total, xp: pr.xp || 0 });
+    rows.push({ p, mods, total, xp: pr.xp || 0, ch: IDX.chOrder.filter(done).length });
   }
   rows.sort((a, b) => (a.p.group || "").localeCompare(b.p.group || "", "ru", { numeric: true }) || a.p.name.localeCompare(b.p.name, "ru"));
   S._journal = rows;
-  const tb = rows.length ? `<table class="journal"><thead><tr><th>${esc(t("groupShort"))}</th><th>${esc(t("student"))}</th><th>${esc(t("modules"))}</th><th class="num">${esc(t("tasks"))}</th><th class="num">XP</th><th>${esc(t("lastSeen"))}</th><th></th></tr></thead><tbody>
-    ${rows.map((r) => `<tr><td>${esc(r.p.group || "—")}</td><td><b>${esc(r.p.name)}</b></td><td><div class="mods">${r.mods.map((v, i) => `<i class="${v >= 1 ? "full" : ""}" title="${String(i).padStart(2, "0")}: ${Math.round(v * 100)}%"><b style="height:${Math.round(v * 100)}%"></b></i>`).join("")}</div></td><td class="num">${r.total}/${IDX.totalTasks}</td><td class="num">${r.xp}</td><td>${esc(fmtDate(r.p.last))}</td>
+  const tb = rows.length ? `<table class="journal"><thead><tr><th>${esc(t("groupShort"))}</th><th>${esc(t("student"))}</th><th>${esc(t("modules"))}</th><th class="num">${esc(t("tasks"))}</th><th class="num">${esc(t("challenges"))}</th><th class="num">XP</th><th>${esc(t("lastSeen"))}</th><th></th></tr></thead><tbody>
+    ${rows.map((r) => `<tr><td>${esc(r.p.group || "—")}</td><td><b>${esc(r.p.name)}</b></td><td><div class="mods">${r.mods.map((v, i) => `<i class="${v >= 1 ? "full" : ""}" title="${String(i).padStart(2, "0")}: ${Math.round(v * 100)}%"><b style="height:${Math.round(v * 100)}%"></b></i>`).join("")}</div></td><td class="num">${r.total}/${IDX.totalTasks}</td><td class="num">${r.ch}</td><td class="num">${r.xp}</td><td>${esc(fmtDate(r.p.last))}</td>
       <td><div class="act"><button class="mini" title="${esc(t("resetProgress"))}" data-act="resetStudent" data-id="${r.p.id}">${icon("reset")}</button><button class="mini" title="${esc(t("deleteStudent"))}" data-act="delStudent" data-id="${r.p.id}">${icon("trash")}</button></div></td></tr>`).join("")}</tbody></table>`
     : `<div class="empty">${icon("users")}<span>${esc(t("noStudents"))}</span></div>`;
   const sw = (key, label) => `<div class="set-row"><div class="sl"><b>${esc(label)}</b></div><button class="switch ${S.teacher[key] ? "on" : ""}" role="switch" aria-checked="${!!S.teacher[key]}" data-act="tset" data-key="${key}" aria-label="${esc(label)}"></button></div>`;
@@ -988,8 +1258,8 @@ async function renderTeacher() {
 
 async function exportCsv() {
   const rows = S._journal || [];
-  const head = [t("group"), t("student"), t("tasks"), "XP", ...IDX.mods.map((m, i) => `${String(i).padStart(2, "0")} ${L(m.title)}`), t("lastSeen")];
-  const lines = [head, ...rows.map((r) => [r.p.group || "", r.p.name, `${r.total}/${IDX.totalTasks}`, r.xp, ...r.mods.map((v) => Math.round(v * 100) + "%"), fmtDate(r.p.last)])];
+  const head = [t("group"), t("student"), t("tasks"), t("challenges"), "XP", ...IDX.mods.map((m, i) => `${String(i).padStart(2, "0")} ${L(m.title)}`), t("lastSeen")];
+  const lines = [head, ...rows.map((r) => [r.p.group || "", r.p.name, `${r.total}/${IDX.totalTasks}`, r.ch, r.xp, ...r.mods.map((v) => Math.round(v * 100) + "%"), fmtDate(r.p.last)])];
   const csv = "﻿" + lines.map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\r\n");
   const name = `IT-Lab-journal-${new Date().toISOString().slice(0, 10)}.csv`;
   if (window.core && window.core.saveFile) {
@@ -1041,6 +1311,9 @@ function paletteItems() {
   cmd("check", t("check"), checkCode, "Ctrl+Enter");
   cmd("step", t("step"), stepCode, "F10");
   cmd("book", t("course"), openHome);
+  cmd("flame", t("challenges"), () => setView("challenges"));
+  cmd("search", t("reference"), () => setView("reference"));
+  cmd("trophy", t("awards"), () => setView("awards"));
   cmd("files", t("sandbox"), () => setView("sandbox"));
   cmd("plus", t("newFile"), () => newFile());
   cmd("teacher", t("teacher"), () => setView("teacher"));
@@ -1049,6 +1322,8 @@ function paletteItems() {
   cmd("globe", t("language") + ": RU / KZ", toggleLang);
   cmd("sun", t("theme"), toggleTheme);
   cmd("projector", t("projector"), () => { S.settings.projector = !S.settings.projector; saveSettings(); applySettings(); renderAll(); });
+  IDX.ref.forEach((tp) => (tp.cards || []).forEach((c) => items.push({ ic: "search", label: L(c.title), hint: t("reference") + " · " + L(tp.title), fn: () => { S.refTopic = tp.id; S.refQuery = ""; setView("reference"); renderAll(); } })));
+  if (IDX.ch) IDX.ch.lessons.forEach((les) => les.tasks.forEach((tk) => items.push({ ic: isDone(tk.id) ? "checkCircle" : "flame", label: L(tk.title), hint: t("challenges") + " · " + L(les.title), fn: () => openTask(tk.id) })));
   IDX.mods.forEach((m, mi) => m.lessons.forEach((les) => {
     items.push({ ic: "doc", label: L(les.title), hint: `${String(mi).padStart(2, "0")} · ${L(m.title)}`, fn: () => openLesson(les.id) });
     les.tasks.forEach((tk) => items.push({ ic: isDone(tk.id) ? "checkCircle" : "task", label: L(tk.title), hint: L(les.title), fn: () => openTask(tk.id) }));
@@ -1161,13 +1436,12 @@ const ACTIONS = {
 
 function bindEvents() {
   document.addEventListener("click", (e) => {
-    const el = e.target.closest("[data-act],[data-view],[data-mod],[data-lesson],[data-task],[data-tab],[data-panel],[data-aux],[data-file],[data-tpl],[data-go],[data-step]");
+    const el = e.target.closest("[data-act],[data-view],[data-mod],[data-lesson],[data-task],[data-tab],[data-panel],[data-aux],[data-file],[data-tpl],[data-go],[data-step],[data-ref]");
     if (!el || el.closest(".palette")) return;
     if (el.closest("#layer") && !el.closest(".dialog [data-act]")) return;
     const d = el.dataset;
     if (d.act && ACTIONS[d.act]) { ACTIONS[d.act](el); return; }
     if (d.view) {
-      if (d.view === "course" && S.view === "course") { openHome(); return; }
       setView(d.view); return;
     }
     if (d.mod) {
@@ -1180,6 +1454,7 @@ function bindEvents() {
     if (d.panel) { showPanel(d.panel); return; }
     if (d.aux) { showAux(d.aux); return; }
     if (d.file) { S.fileId = d.file; S.trace = null; renderAll(); return; }
+    if (d.ref) { S.refTopic = d.ref; S.refQuery = ""; S.view = "reference"; renderAll(); return; }
     if (d.tpl) { const tp = TEMPLATES.find((x) => x.id === d.tpl); if (tp) newFile(L(tp.title), tp.code); return; }
     if (d.go) {
       if (d.go === "home") openHome();
@@ -1193,6 +1468,13 @@ function bindEvents() {
     }
   });
   document.addEventListener("input", (e) => {
+    if (e.target.id === "refSearch") {
+      S.refQuery = e.target.value;
+      renderReference(); renderTabs();
+      clearTimeout(S._refT);
+      S._refT = setTimeout(() => { const pos = e.target.selectionStart; renderSidebar(); const inp = $("#refSearch"); if (inp) { inp.focus(); inp.setSelectionRange(pos, pos); } }, 250);
+      return;
+    }
     if (e.target.dataset.act === "codeSize") { S.settings.codeSize = +e.target.value; saveSettings(); applySettings(); const s = e.target.closest(".set-row").querySelector(".sl span"); if (s) s.textContent = S.settings.codeSize + "px"; }
   });
   $("#omnibox").addEventListener("click", openPalette);

@@ -253,4 +253,172 @@ def draw():
 game.run(update, draw)
 `,
   },
+  {
+    id: "flag", icon: "turtle", title: { ru: "Черепашка: флаг Казахстана", kz: "Тасбақа: Қазақстан туы" },
+    code: `import turtle
+
+turtle.speed(0)
+turtle.hideturtle()
+
+def rect(x, y, w, h, color):
+    turtle.penup()
+    turtle.goto(x, y)
+    turtle.pendown()
+    turtle.color(color)
+    turtle.begin_fill()
+    for _ in range(2):
+        turtle.forward(w)
+        turtle.left(90)
+        turtle.forward(h)
+        turtle.left(90)
+    turtle.end_fill()
+
+# голубое полотнище
+rect(-250, -125, 500, 250, "#00afca")
+
+# солнце и лучи
+turtle.color("#fec50c")
+for i in range(32):
+    turtle.penup()
+    turtle.goto(0, 15)
+    turtle.setheading(i * 360 / 32)
+    turtle.forward(48)
+    turtle.pendown()
+    turtle.pensize(4)
+    turtle.forward(22)
+turtle.penup()
+turtle.goto(0, 15 - 40)
+turtle.setheading(0)
+turtle.pendown()
+turtle.begin_fill()
+turtle.circle(40)
+turtle.end_fill()
+
+# орнамент у древка
+turtle.pensize(3)
+for k in range(5):
+    turtle.penup()
+    turtle.goto(-225, -100 + k * 50)
+    turtle.setheading(45)
+    turtle.pendown()
+    for _ in range(4):
+        turtle.forward(14)
+        turtle.left(90)
+`,
+  },
+  {
+    id: "catcher", icon: "gamepad", title: { ru: "Ловец звёзд", kz: "Жұлдыз аулаушы" },
+    code: `from itlab import game
+import random
+
+game.title("Ловец звёзд: ← → двигают корзину")
+basket = 280
+stars = []
+score = 0
+missed = 0
+
+def update():
+    global basket, score, missed
+    if missed >= 5:
+        return
+    if game.key("left") and basket > 0:
+        basket -= 10
+    if game.key("right") and basket < 560:
+        basket += 10
+    if game.frame % 20 == 0:
+        stars.append([random.randint(10, 630), 0, random.randint(3, 6)])
+    for s in stars[:]:
+        s[1] += s[2]
+        if game.collide((s[0] - 8, s[1] - 8, 16, 16), (basket, 440, 80, 20)):
+            stars.remove(s)
+            score += 1
+        elif s[1] > 480:
+            stars.remove(s)
+            missed += 1
+
+def draw():
+    game.clear("#0b1530")
+    for s in stars:
+        game.circle(s[0], s[1], 8, "#fec50c")
+    game.rect(basket, 440, 80, 20, "#00afca")
+    game.text("Поймано: " + str(score), 12, 10, "white", 20)
+    game.text("Упущено: " + str(missed) + " / 5", 470, 10, "#e56b6f", 20)
+    if missed >= 5:
+        game.text("Игра окончена! Счёт: " + str(score), 170, 220, "white", 28)
+
+game.run(update, draw)
+`,
+  },
+  {
+    id: "paint", icon: "gamepad", title: { ru: "Рисовалка мышью", kz: "Тышқанмен сурет салу" },
+    code: `from itlab import game
+
+game.title("Рисовалка: двигай мышью, 1–5 — цвет, пробел — очистить")
+COLORS = ["#ffffff", "#e56b6f", "#fec50c", "#7bd389", "#00afca"]
+color = 0
+dots = []
+
+def update():
+    global color, dots
+    for i in range(5):
+        if game.key(str(i + 1)):
+            color = i
+    if game.key("space"):
+        dots = []
+    x, y = game.mouse()
+    if 0 < x < 640 and 0 < y < 480:
+        dots.append((x, y, color))
+    if len(dots) > 3000:
+        dots = dots[-3000:]
+
+def draw():
+    game.clear("#14181f")
+    for x, y, c in dots:
+        game.circle(x, y, 4, COLORS[c])
+    for i, c in enumerate(COLORS):
+        game.rect(10 + i * 34, 10, 26, 26, c)
+        if i == color:
+            game.rect(8 + i * 34, 8, 30, 30, "white", True)
+
+game.run(update, draw)
+`,
+  },
+  {
+    id: "quiz", icon: "terminal", title: { ru: "Викторина о Казахстане", kz: "Қазақстан туралы викторина" },
+    code: `questions = [
+    ("Столица Казахстана?", "астана"),
+    ("Самое большое озеро, наполовину солёное?", "балхаш"),
+    ("Национальный струнный инструмент?", "домбыра"),
+    ("Праздник весны 22 марта?", "наурыз"),
+]
+
+score = 0
+for q, answer in questions:
+    reply = input(q + " ").strip().lower()
+    if reply == answer:
+        print("Верно!")
+        score += 1
+    else:
+        print("Нет, правильно:", answer.capitalize())
+
+print("Итог:", score, "из", len(questions))
+`,
+  },
+  {
+    id: "password", icon: "terminal", title: { ru: "Генератор паролей", kz: "Құпиясөз генераторы" },
+    code: `import random
+import string
+
+length = 12
+letters = string.ascii_letters + string.digits + "!@#$%"
+
+for n in range(5):
+    password = ""
+    for i in range(length):
+        password += random.choice(letters)
+    print(n + 1, password)
+
+print("Хороший пароль: длинный, с цифрами и знаками.")
+`,
+  },
 ];

@@ -133,9 +133,48 @@ def validate_module(path, ids):
     return errs, warns, len(lessons), n_tasks
 
 
+def validate_reference(path):
+    """Справочник: темы → карточки {title, text, code}; каждый пример должен выполняться."""
+    errs = []
+    with open(path, encoding="utf-8") as f:
+        try:
+            ref = json.load(f)
+        except json.JSONDecodeError as e:
+            return [f"{path}: JSON: {e}"], 0
+    topics = ref.get("topics") or []
+    if not topics:
+        errs.append("reference: нет тем")
+    seen, n = set(), 0
+    for ti, tp in enumerate(topics):
+        tid = tp.get("id", f"?{ti}")
+        if tid in seen:
+            errs.append(f"{tid}: повтор id")
+        seen.add(tid)
+        bil(tp.get("title"), f"{tid}.title", errs)
+        if not tp.get("icon"):
+            errs.append(f"{tid}: нет icon")
+        for ci, card in enumerate(tp.get("cards") or []):
+            n += 1
+            cid = f"{tid}[{ci}]"
+            bil(card.get("title"), f"{cid}.title", errs)
+            bil(card.get("text"), f"{cid}.text", errs, 20)
+            code = card.get("code", "")
+            if code:
+                try:
+                    compile(code, "<ref>", "exec")
+                except SyntaxError as e:
+                    errs.append(f"{cid}.code: синтаксис: {e}")
+                    continue
+                if "input(" not in code:
+                    r = json.loads(_runner.check({"check": "run"}, code))
+                    if not r["passed"]:
+                        errs.append(f"{cid}.code падает: {r['tests'][0]['error']}")
+    return errs, n
+
+
 def main(argv):
     cdir = os.path.join(WEB, "course")
-    files = sorted(f for f in os.listdir(cdir) if re.match(r"m\d\d\.json$", f))
+    files = sorted(f for f in os.listdir(cdir) if re.match(r"(m\d\d|challenges)\.json$", f))
     if argv:
         files = [f for f in files if f[:-5] in argv]
     ids = set()
@@ -151,7 +190,14 @@ def main(argv):
         for w in warns:
             print("   !", w)
         total_e += len(errs)
-    print(f"\nИтого: модулей {len(files)}, уроков {total_l}, задач {total_t}, ошибок {total_e}")
+    ref = os.path.join(cdir, "reference.json")
+    if os.path.exists(ref) and (not argv or "reference" in argv):
+        errs, n = validate_reference(ref)
+        print(f"[{'OK ' if not errs else 'ERR'}] reference.json: карточек {n}")
+        for e in errs:
+            print("   ✗", e)
+        total_e += len(errs)
+    print(f"\nИтого: файлов {len(files)}, уроков {total_l}, задач {total_t}, ошибок {total_e}")
     return 1 if total_e else 0
 
 

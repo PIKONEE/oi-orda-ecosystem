@@ -33,7 +33,9 @@ function packCourse() {
   const dir = path.join(WEB, "course");
   const mods = fs.readdirSync(dir).filter((f) => /^m\d\d\.json$/.test(f)).sort()
     .map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")));
-  fs.writeFileSync(path.join(OUT, "assets", "course.json"), JSON.stringify({ version: 1, modules: mods }));
+  const opt = (f) => fs.existsSync(path.join(dir, f)) ? JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")) : null;
+  fs.writeFileSync(path.join(OUT, "assets", "course.json"),
+    JSON.stringify({ version: 1, modules: mods, challenges: opt("challenges.json"), reference: opt("reference.json") }));
   return mods.length;
 }
 
