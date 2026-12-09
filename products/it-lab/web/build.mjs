@@ -80,7 +80,7 @@ async function build() {
   const common = { bundle: true, minify: !watch, sourcemap: false, target: ["chrome110"], legalComments: "none",
                    logLevel: "warning", charset: "utf8" };
   await esbuild.build({ ...common, entryPoints: [path.join(WEB, "src/main.js")], outdir: path.join(OUT, "assets"),
-                        format: "esm", splitting: true, chunkNames: "chunk-[name]-[hash]",
+                        format: "esm", splitting: true, chunkNames: "chunk-[name]-[hash]", external: ["*.woff2"],
                         loader: { ".css": "css" } });
   await esbuild.build({ ...common, entryPoints: [path.join(WEB, "src/worker.js")],
                         outfile: path.join(OUT, "assets", "worker.js"), format: "iife", charset: "ascii" });
@@ -94,6 +94,13 @@ async function build() {
     if (fixed !== src) fs.writeFileSync(p, fixed);
   }
   if (!fs.existsSync(path.join(OUT, "pyodide", "python_stdlib.json"))) { rm(path.join(OUT, "pyodide")); copyPyodide(); }
+  // шрифты — локально (Inter для интерфейса, JetBrains Mono для кода): латиница + кириллица с казахскими буквами
+  const fonts = path.join(OUT, "assets", "fonts");
+  fs.mkdirSync(fonts, { recursive: true });
+  for (const [pkg, base] of [["inter", "inter"], ["jetbrains-mono", "jetbrains-mono"]])
+    for (const sub of ["latin", "latin-ext", "cyrillic", "cyrillic-ext"])
+      fs.copyFileSync(path.join(WEB, `node_modules/@fontsource-variable/${pkg}/files/${base}-${sub}-wght-normal.woff2`),
+                      path.join(fonts, `${base}-${sub}.woff2`));
   // картинки Blockly — локально (по умолчанию он тянет их из интернета)
   const media = path.join(OUT, "assets", "blockly-media");
   fs.mkdirSync(media, { recursive: true });

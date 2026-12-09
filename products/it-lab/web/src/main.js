@@ -1362,11 +1362,20 @@ function openPalette() {
 }
 
 // ═══════════════════════════ Действия ═══════════════════════════
+function refreshEmptyStates() {
+  // пустые подсказки панелей — на новом языке
+  if ($("#ppTerminal > .empty")) termEmpty();
+  if (!S.lastCheck) renderChecks(null);
+  if (!S.trace) renderDebug();
+  if (!S.outKind) resetOutputs();
+}
+
 function toggleLang() {
   S.settings.lang = S.settings.lang === "kz" ? "ru" : "kz";
   saveSettings(); applySettings();
   blocksFor = null;
   renderAll();
+  refreshEmptyStates();
   if (S.lastCheck) renderChecks(S.lastCheck);
 }
 function toggleTheme() {
@@ -1429,7 +1438,7 @@ const ACTIONS = {
   exportCsv,
   resetStudent: (el) => { const p = S.profiles.find((x) => x.id === el.dataset.id); if (p) confirmDialog(t("confirmReset", { n: p.name }), async () => { await store.set("progress." + p.id, { tasks: {}, xp: 0, last: null }, 0); if (S.profile && S.profile.id === p.id) { S.progress = { tasks: {}, xp: 0, last: null }; } setTimeout(renderAll, 50); }); },
   delStudent: (el) => { const p = S.profiles.find((x) => x.id === el.dataset.id); if (p) confirmDialog(t("confirmDeleteStudent", { n: p.name }), async () => { S.profiles = S.profiles.filter((x) => x !== p); saveProfiles(); await store.remove("progress." + p.id); await store.remove("files." + p.id); if (S.profile && S.profile.id === p.id) { S.profile = null; showWho(true); } renderAll(); }); },
-  setLang: (el) => { S.settings.lang = el.dataset.v; saveSettings(); applySettings(); blocksFor = null; renderAll(); },
+  setLang: (el) => { S.settings.lang = el.dataset.v; saveSettings(); applySettings(); blocksFor = null; renderAll(); refreshEmptyStates(); },
   setTheme: (el) => { S.settings.theme = el.dataset.v; S.settings.projector = false; saveSettings(); applySettings(); blocksFor = null; renderAll(); },
   projector: () => { S.settings.projector = !S.settings.projector; saveSettings(); applySettings(); blocksFor = null; renderAll(); },
 };
