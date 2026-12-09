@@ -35,7 +35,7 @@ web/                 исходники (в установщик не попад
 │                    templates.js (шаблоны «Моих программ»), i18n.js (RU/KZ), styles.css
 ├── py/              Python-часть: turtle.py, itlab/game.py, itlab/ui.py, itlab/_runner.py
 │                    (запуск, автопроверка, пошаговая трассировка, понятные ошибки)
-├── course/          курс: m00…m11.json + SCHEMA.md (формат задач)
+├── course/          курс m00…m11.json, испытания challenges.json, справочник reference.json, SCHEMA.md
 └── tools/           validate_course.py, serve.py (dev-сервер с COOP/COEP), e2e.cjs (тест в Chromium)
 content/             СОБРАННЫЙ бандл (npm run build) — его шифрует и упаковывает product-core
 ```
@@ -54,5 +54,5 @@ python main.py --device-info     # отпечаток/статус (поддер
 cd ../../product-core && python -m build ../products/it-lab --windows
 ```
 
-Правка курса: меняй `web/course/mNN.json` → `validate_course.py` → `npm run build`.
+Правка курса/испытаний/справочника: меняй `web/course/*.json` → `validate_course.py` → `npm run build`.
 Правка Python-части (`web/py`) — тоже через `npm run build` (упаковывается в `content/assets/pylib.json`).
