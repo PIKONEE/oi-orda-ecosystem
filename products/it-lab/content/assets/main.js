@@ -235,6 +235,154 @@ def draw():
         game.text("Время вышло! Итог: " + str(score), 170, 220, "white", 28)
 
 game.run(update, draw)
+`},{id:"flag",icon:"turtle",title:{ru:"Черепашка: флаг Казахстана",kz:"Тасбақа: Қазақстан туы"},code:`import turtle
+
+turtle.speed(0)
+turtle.hideturtle()
+
+def rect(x, y, w, h, color):
+    turtle.penup()
+    turtle.goto(x, y)
+    turtle.pendown()
+    turtle.color(color)
+    turtle.begin_fill()
+    for _ in range(2):
+        turtle.forward(w)
+        turtle.left(90)
+        turtle.forward(h)
+        turtle.left(90)
+    turtle.end_fill()
+
+# голубое полотнище
+rect(-250, -125, 500, 250, "#00afca")
+
+# солнце и лучи
+turtle.color("#fec50c")
+for i in range(32):
+    turtle.penup()
+    turtle.goto(0, 15)
+    turtle.setheading(i * 360 / 32)
+    turtle.forward(48)
+    turtle.pendown()
+    turtle.pensize(4)
+    turtle.forward(22)
+turtle.penup()
+turtle.goto(0, 15 - 40)
+turtle.setheading(0)
+turtle.pendown()
+turtle.begin_fill()
+turtle.circle(40)
+turtle.end_fill()
+
+# орнамент у древка
+turtle.pensize(3)
+for k in range(5):
+    turtle.penup()
+    turtle.goto(-225, -100 + k * 50)
+    turtle.setheading(45)
+    turtle.pendown()
+    for _ in range(4):
+        turtle.forward(14)
+        turtle.left(90)
+`},{id:"catcher",icon:"gamepad",title:{ru:"Ловец звёзд",kz:"Жұлдыз аулаушы"},code:`from itlab import game
+import random
+
+game.title("Ловец звёзд: ← → двигают корзину")
+basket = 280
+stars = []
+score = 0
+missed = 0
+
+def update():
+    global basket, score, missed
+    if missed >= 5:
+        return
+    if game.key("left") and basket > 0:
+        basket -= 10
+    if game.key("right") and basket < 560:
+        basket += 10
+    if game.frame % 20 == 0:
+        stars.append([random.randint(10, 630), 0, random.randint(3, 6)])
+    for s in stars[:]:
+        s[1] += s[2]
+        if game.collide((s[0] - 8, s[1] - 8, 16, 16), (basket, 440, 80, 20)):
+            stars.remove(s)
+            score += 1
+        elif s[1] > 480:
+            stars.remove(s)
+            missed += 1
+
+def draw():
+    game.clear("#0b1530")
+    for s in stars:
+        game.circle(s[0], s[1], 8, "#fec50c")
+    game.rect(basket, 440, 80, 20, "#00afca")
+    game.text("Поймано: " + str(score), 12, 10, "white", 20)
+    game.text("Упущено: " + str(missed) + " / 5", 470, 10, "#e56b6f", 20)
+    if missed >= 5:
+        game.text("Игра окончена! Счёт: " + str(score), 170, 220, "white", 28)
+
+game.run(update, draw)
+`},{id:"paint",icon:"gamepad",title:{ru:"Рисовалка мышью",kz:"Тышқанмен сурет салу"},code:`from itlab import game
+
+game.title("Рисовалка: двигай мышью, 1–5 — цвет, пробел — очистить")
+COLORS = ["#ffffff", "#e56b6f", "#fec50c", "#7bd389", "#00afca"]
+color = 0
+dots = []
+
+def update():
+    global color, dots
+    for i in range(5):
+        if game.key(str(i + 1)):
+            color = i
+    if game.key("space"):
+        dots = []
+    x, y = game.mouse()
+    if 0 < x < 640 and 0 < y < 480:
+        dots.append((x, y, color))
+    if len(dots) > 3000:
+        dots = dots[-3000:]
+
+def draw():
+    game.clear("#14181f")
+    for x, y, c in dots:
+        game.circle(x, y, 4, COLORS[c])
+    for i, c in enumerate(COLORS):
+        game.rect(10 + i * 34, 10, 26, 26, c)
+        if i == color:
+            game.rect(8 + i * 34, 8, 30, 30, "white", True)
+
+game.run(update, draw)
+`},{id:"quiz",icon:"terminal",title:{ru:"Викторина о Казахстане",kz:"Қазақстан туралы викторина"},code:`questions = [
+    ("Столица Казахстана?", "астана"),
+    ("Самое большое озеро, наполовину солёное?", "балхаш"),
+    ("Национальный струнный инструмент?", "домбыра"),
+    ("Праздник весны 22 марта?", "наурыз"),
+]
+
+score = 0
+for q, answer in questions:
+    reply = input(q + " ").strip().lower()
+    if reply == answer:
+        print("Верно!")
+        score += 1
+    else:
+        print("Нет, правильно:", answer.capitalize())
+
+print("Итог:", score, "из", len(questions))
+`},{id:"password",icon:"terminal",title:{ru:"Генератор паролей",kz:"Құпиясөз генераторы"},code:`import random
+import string
+
+length = 12
+letters = string.ascii_letters + string.digits + "!@#$%"
+
+for n in range(5):
+    password = ""
+    for i in range(length):
+        password += random.choice(letters)
+    print(n + 1, password)
+
+print("Хороший пароль: длинный, с цифрами и знаками.")
 `}];var C=(s,e=document)=>e.querySelector(s);var Xv="1.0.0",u={course:null,settings:{lang:"ru",theme:"dark",codeSize:15,projector:!1,sideW:272,auxW:380,panelH:230,panelOpen:!0,sideOpen:!0,auxOpen:!0},teacher:{pin:null,hints:!0,exam:!1,showSol:!0},teacherUnlocked:!1,profiles:[],profile:null,progress:{tasks:{},xp:0,last:null},files:[],view:"course",track:"course",refTopic:null,refQuery:"",courseTab:"home",lessonId:null,taskId:null,fileId:null,example:"",panel:"terminal",aux:"task",outKind:null,lastCheck:null,trace:null,traceCode:"",stepIdx:0,pyState:"loading",pyVersion:"",asyncRun:null,license:null,expandedMods:new Set},D={mods:[],lessons:new Map,tasks:new Map,order:[],totalTasks:0,ch:null,chOrder:[],ref:[]},ae,Ts,U,Rc,Bo,Tn,Z=null,oi=null,Cc=null,$c=!1;function qt(s,e="ok",t="checkCircle"){let i=document.createElement("div");i.className=`toast ${e}`,i.innerHTML=`${S(t)}<div>${s}</div>`,C("#toasts").appendChild(i),setTimeout(()=>{i.style.opacity="0",i.style.transition="opacity .3s"},2600),setTimeout(()=>i.remove(),3e3)}function ym(){return Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4)}function vm(s){return(s||"?").split(/\s+/).filter(Boolean).slice(0,2).map(e=>e[0]).join("").toUpperCase()}async function Uv(s){try{let e=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("itlab|"+s));return[...new Uint8Array(e)].map(t=>t.toString(16).padStart(2,"0")).join("")}catch{let t=2166136261;for(let i of"itlab|"+s)t=Math.imul(t^i.charCodeAt(0),16777619);return"f"+(t>>>0).toString(16)}}function Ec(s){if(!s)return"—";let e=new Date(s);return e.toLocaleDateString(je()==="kz"?"kk-KZ":"ru-RU",{day:"2-digit",month:"2-digit"})+" "+e.toTimeString().slice(0,5)}function Gv(s){if(D.mods=s.modules,s.modules.forEach((e,t)=>{e.lessons.forEach((i,n)=>{D.lessons.set(i.id,{les:i,mod:e,mi:t,li:n}),i.tasks.forEach((r,o)=>{D.tasks.set(r.id,{task:r,les:i,mod:e,mi:t,li:n,ti:o}),D.order.push(r.id)})})}),D.totalTasks=D.order.length,s.challenges){let e=s.challenges;D.ch=e,e.lessons.forEach((t,i)=>{D.lessons.set(t.id,{les:t,mod:e,mi:-1,li:i,ch:!0}),t.tasks.forEach((n,r)=>{D.tasks.set(n.id,{task:n,les:t,mod:e,mi:-1,li:i,ti:r,ch:!0}),D.chOrder.push(n.id)})})}D.ref=s.reference&&s.reference.topics||[]}var Yv=s=>{let e=D.tasks.get(s);return!!(e&&e.ch)},Io=()=>{let s=new Date;return`${s.getFullYear()}-${String(s.getMonth()+1).padStart(2,"0")}-${String(s.getDate()).padStart(2,"0")}`};function Ho(s=Io()){let e=D.chOrder.filter(i=>!D.tasks.get(i).les.id.endsWith("-3"));if(!e.length)return null;let t=0;for(let i of s)t=t*31+i.charCodeAt(0)>>>0;return e[t%e.length]}var li=s=>u.progress.tasks[s]||={},ue=s=>!!(u.progress&&u.progress.tasks[s]&&u.progress.tasks[s].done);function Cs(s){let e=s.length,t=s.filter(i=>ue(i.id)).length;return{done:t,total:e,pct:e?Math.round(t*100/e):0}}var zo=s=>Cs(s.tasks),Cn=s=>Cs(s.lessons.flatMap(e=>e.tasks));function wm(){return D.order.find(s=>!ue(s))||D.order[D.order.length-1]}function ai(){return u.taskId?D.tasks.get(u.taskId):null}function An(){return u.lessonId?D.lessons.get(u.lessonId):null}var St=()=>{let s=An();return!!(s&&s.les.mode==="blocks")};function Tt(){u.profile&&Ft("progress."+u.profile.id,u.progress,400)}function Dc(){Ft("profiles",u.profiles,50)}function Wo(){u.profile&&Ft("files."+u.profile.id,u.files,400)}function pt(){Ft("settings",u.settings,200)}function Ac(){Ft("teacher",u.teacher,50)}function Re(){let s=u.settings;Hc(s.lang);let e=document.documentElement;e.dataset.theme=s.projector?"light":s.theme,e.dataset.projector=s.projector?"1":"0",e.style.setProperty("--code-size",(s.projector?Math.max(s.codeSize,20):s.codeSize)+"px");let t=C("#app");t.style.setProperty("--sidebar-w",s.sideW+"px"),t.style.setProperty("--aux-w",s.auxW+"px"),C("#workbench").style.setProperty("--panel-h",s.panelH+"px"),t.classList.toggle("no-side",!s.sideOpen),t.classList.toggle("no-aux",!s.auxOpen),C("#workbench").classList.toggle("no-panel",!s.panelOpen)}function Kv(){let s=(e,t)=>{e.addEventListener("pointerdown",i=>{i.preventDefault(),e.setPointerCapture(i.pointerId),e.classList.add("drag");let n=o=>t(o),r=()=>{e.classList.remove("drag"),e.removeEventListener("pointermove",n),e.removeEventListener("pointerup",r),pt(),Z&&Z.resize()};e.addEventListener("pointermove",n),e.addEventListener("pointerup",r)})};s(C("#sashSide"),e=>{u.settings.sideW=Math.max(180,Math.min(480,e.clientX-48)),Re()}),s(C("#sashAux"),e=>{u.settings.auxW=Math.max(260,Math.min(760,window.innerWidth-e.clientX)),Re(),Z&&Z.resize()}),s(C("#sashPanel"),e=>{let t=C("#workbench").getBoundingClientRect();u.settings.panelH=Math.max(90,Math.min(t.height-140,t.bottom-e.clientY)),Re(),Z&&Z.resize()})}function km(){let s=[["course","book",b("course")],["challenges","flame",b("challenges")],["reference","search",b("reference")],["sandbox","files",b("sandbox")],["awards","trophy",b("awards")],["teacher","teacher",b("teacher")]],e=n=>n==="course"||n==="challenges"?u.view==="course"&&u.track===n:u.view===n,t=Ho(),i=n=>n==="challenges"&&t&&!ue(t)?'<span class="act-dot"></span>':"";C("#activity").innerHTML=s.map(([n,r,o])=>`<button class="act-btn ${e(n)?"on":""}" data-view="${n}" title="${m(o)}" aria-label="${m(o)}">${S(r)}${i(n)}</button>`).join("")+`<div class="act-spacer"></div><button class="act-btn" data-act="user" title="${m(b("switchUser"))}" aria-label="${m(b("switchUser"))}"><span class="avatar">${m(vm(u.profile&&u.profile.name))}</span></button><button class="act-btn ${u.view==="settings"?"on":""}" data-view="settings" title="${m(b("settings"))}" aria-label="${m(b("settings"))}">${S("gear")}</button>`}function ks(){let s=[];if(u.view==="course"){s.push(`<button data-go="home">${m(b(u.track==="challenges"?"challenges":"course"))}</button>`);let t=An();if(t&&!t.ch&&s.push(S("chevron"),`<button data-go="mod" data-id="${t.mod.id}">${m(I(t.mod.title))}</button>`),t){s.push(S("chevron"),`<button data-go="lesson" data-id="${t.les.id}" class="${u.courseTab==="theory"?"cur":""}">${m(I(t.les.title))}</button>`);let i=ai();i&&u.courseTab==="code"&&s.push(S("chevron"),`<button class="cur" data-go="task" data-id="${i.task.id}">${m(I(i.task.title))}</button>`)}}else s.push(`<button class="cur">${m(b(u.view))}</button>`);C("#crumbs").innerHTML=s.join(""),C("#omnibox").innerHTML=`${S("search")}<span>${m(b("palette"))}</span><kbd>Ctrl P</kbd>`;let e=u.settings;C("#titleActions").innerHTML=`
     <button class="tbtn" data-act="lang" title="${m(b("language"))}">${S("globe")}<span>${e.lang==="kz"?"ҚАЗ":"РУС"}</span></button>
     <button class="tbtn" data-act="theme" title="${m(b("theme"))}">${S(document.documentElement.dataset.theme==="light"?"moon":"sun")}</button>
