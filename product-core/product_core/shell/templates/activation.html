@@ -70,7 +70,8 @@
        background:#000;border:1px solid var(--line);}
   .cam video{width:100%;height:100%;object-fit:cover;display:block;transform:scaleX(-1);}
   .cam .frame{position:absolute;inset:16%;border:3px solid var(--accent);border-radius:14px;
-       box-shadow:0 0 0 9999px rgba(0,0,0,.35);pointer-events:none;}
+       box-shadow:0 0 0 9999px rgba(0,0,0,.35);pointer-events:none;transition:border-color .2s;}
+  .cam.got .frame{border-color:var(--ok);}
   .hidden{display:none!important;}
 </style>
 </head>
@@ -276,6 +277,7 @@
   function camFail(k){ stopCam(); showPane('code'); setMsg(t(k), 'warn'); }
   function startCam(){
     if(stream || busy || pane !== 'qr') return;
+    $('vid').removeAttribute('poster'); $('p-qr').querySelector('.cam').classList.remove('got');
     $('camBtn').classList.add('hidden');
     if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof jsQR !== 'function'){ camFail('noCam'); return; }
     navigator.mediaDevices.getUserMedia({video:{width:{ideal:1280},height:{ideal:720}}, audio:false}).then(function(s){
@@ -298,6 +300,9 @@
   function onQr(text, ts){
     var m = String(text).toUpperCase().match(/(?:[0-9A-HJKMNP-TV-Z]{4}-?){5}[0-9A-HJKMNP-TV-Z]{4}/);
     if(!m){ if(ts - lastBad > 2000){ lastBad = ts; setMsg(t('qrBad'), 'err'); } return; }
+    var v = $('vid');
+    try{ v.poster = cv.toDataURL('image/jpeg', .8); }catch(e){}   // последний кадр вместо чёрного окна
+    $('p-qr').querySelector('.cam').classList.add('got');
     stopCam();
     code.value = m[0].replace(/-/g,'').replace(/(.{4})(?=.)/g,'$1-');
     run(B.activate(code.value));

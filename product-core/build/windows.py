@@ -375,34 +375,79 @@ Name: "{autodesktop}\\{#MyAppName}"; Filename: "{app}\\{#MyAppExeName}"; Tasks: 
 """
 
 
-# Проверка наличия Edge WebView2 (только для движка webview2). Если рантайма нет —
-# тихо ставим автономный установщик, лежащий рядом с Setup (на флешке), либо
-# предупреждаем. На Windows 11 и почти всех Windows 10 рантайм уже есть.
+# Edge WebView2 (только для движка webview2). На Windows 11 и почти всех Windows 10 он уже
+# есть — тогда ничего не делаем. Если нет: автономный установщик рядом с Setup (если положили),
+# иначе установщик сам скачивает у Microsoft онлайн-установщик (~2 МБ) и ставит рантайм.
+# Срабатывает на кнопке «Установить» (Inno вызывает её и в тихой установке: там без окна загрузки,
+# а SuppressibleMsgBox сам отвечает «Да» — программа ставится, ошибка остаётся в журнале).
 _WV2_CODE = r"""
 [Code]
+const
+  WV2Url = 'https://go.microsoft.com/fwlink/p/?LinkId=2124703';
+var
+  WV2Page: TDownloadWizardPage;
+
 function WV2Installed(): Boolean;
 var v: String;
 begin
   Result := False;
-  if RegQueryStringValue(HKLM, 'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}}', 'pv', v) then
+  if RegQueryStringValue(HKLM, 'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', v) then
     if (v <> '') and (v <> '0.0.0.0') then Result := True;
-  if (not Result) and RegQueryStringValue(HKCU, 'Software\Microsoft\EdgeUpdate\Clients\{{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}}', 'pv', v) then
+  if (not Result) and RegQueryStringValue(HKCU, 'Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', v) then
     if (v <> '') and (v <> '0.0.0.0') then Result := True;
 end;
 
-function InitializeSetup(): Boolean;
+procedure InitializeWizard();
+begin
+  WV2Page := CreateDownloadPage('Компонент Microsoft Edge WebView2',
+    'Программе нужен компонент Windows. Он скачивается один раз, около 2 МБ.', nil);
+end;
+
+// '' — всё хорошо, иначе текст ошибки
+function InstallWV2(): String;
 var rt: String; rc: Integer;
 begin
-  Result := True;
+  Result := '';
   if WV2Installed() then Exit;
   rt := ExpandConstant('{src}\MicrosoftEdgeWebView2RuntimeInstaller.exe');
-  if FileExists(rt) then
-    Exec(rt, '/silent /install', '', SW_SHOW, ewWaitUntilTerminated, rc)
-  else
-    if MsgBox('Программе нужен компонент Microsoft Edge WebView2 (есть в Windows 11 и почти на всех Windows 10).'#13#10 +
-              'Если приложение не запустится — установите WebView2 Runtime. Продолжить установку?',
-              mbConfirmation, MB_YESNO) = IDNO then
-      Result := False;
+  if not FileExists(rt) then
+  begin
+    try
+      if WizardSilent() then
+        DownloadTemporaryFile(WV2Url, 'MicrosoftEdgeWebview2Setup.exe', '', nil)
+      else
+      begin
+        WV2Page.Clear;
+        WV2Page.Add(WV2Url, 'MicrosoftEdgeWebview2Setup.exe', '');
+        WV2Page.Show;
+        try
+          WV2Page.Download;
+        finally
+          WV2Page.Hide;
+        end;
+      end;
+      rt := ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe');
+    except
+      Result := 'Не удалось скачать Microsoft Edge WebView2 (нет интернета?).';
+      Log(Result + ' ' + GetExceptionMessage);
+      Exit;
+    end;
+  end;
+  rc := 0;
+  if (not Exec(rt, '/silent /install', '', SW_HIDE, ewWaitUntilTerminated, rc)) or (not WV2Installed()) then
+    Result := 'Не удалось установить Microsoft Edge WebView2 (код ' + IntToStr(rc) + ').';
+  Log('WebView2: ' + rt + ' rc=' + IntToStr(rc) + ' ' + Result);
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var err: String;
+begin
+  Result := True;
+  if CurPageID <> wpReady then Exit;
+  err := InstallWV2();
+  if err <> '' then
+    Result := SuppressibleMsgBox(err + #13#10 + 'Без него программа не запустится. Всё равно установить?',
+                                 mbConfirmation, MB_YESNO, IDYES) = IDYES;
 end;
 """
 
