@@ -7,8 +7,9 @@
 - `main.py` — две строки ядра, не трогать. Весь продукт — в `content/`.
 - `_secret.py` генерирует `keygen embed 9`, **не коммитить**.
 - Активация — **код класса (v5)**: `product.json → activation.class_code = true`,
-  `activation.server` — URL сервера активации (пока пусто: хостинг не выбран;
-  работает сценарий «флешка» через `activation-server/server.py bundle`).
+  `activation.server` = `https://ka7q3x.83-141-106-36.sslip.io` (развёрнут 2026-12-12,
+  см. `activation-server/README.md` §6). Адрес вшивается в сборку: сменить его можно
+  только пересборкой, поэтому без нужды не трогать.
 - `web.cross_origin_isolation = true` → `SharedArrayBuffer` для Pyodide
   (`input()` и кнопка «Стоп»). Все ресурсы — только локальные (COEP require-corp).
 

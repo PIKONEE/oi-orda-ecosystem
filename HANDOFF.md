@@ -19,8 +19,10 @@
 - Подробно: `product-core/ECOSYSTEM.md` §6a. Тесты: `cd product-core && python -m pytest -q tests` (18).
 
 ### 2. Сервер активации `activation-server/`
-API + страница учителя + CLI продавца (stdlib + SQLite). **Ещё не размещён на хостинге.**
-Инструкция: `activation-server/README.md`. Без сервера работает офлайн-сценарий:
+API + страница учителя + CLI продавца (stdlib + SQLite). **Развёрнут 2026-12-12:**
+`https://ka7q3x.83-141-106-36.sslip.io` (Docker на 83.141.106.36, `/opt/oiorda-activation`),
+адрес вписан в `products/it-lab/product.json`. Как выпускать коды на сервере —
+`activation-server/README.md` §6. Офлайн-сценарий тоже работает:
 `python server.py bundle КОД ./requests -o class.itlic`.
 
 ### 3. Продукт IT Lab (`products/it-lab`, product_id = 9) — v1.0 готова
@@ -49,7 +51,9 @@ API + страница учителя + CLI продавца (stdlib + SQLite). 
 | Дизайн | как VS Code / Cursor, по скиллам taste-skill и impeccable |
 
 ## Что осталось
-1. **Разместить сервер активации** и вписать URL в `products/it-lab/product.json` → `activation.server`.
+1. ~~Разместить сервер активации~~ — сделано 2026-12-12 (см. выше). Осталось: ночной бэкап
+   `activation.db` (`/opt/oiorda-activation/backup.sh` лежит, в cron не включён) и продление
+   `server.keys` до 12.12.2027.
 2. **Собрать установщик на Windows** и проверить на 2–3 школьных ПК: установка,
    WebView2, отпечаток железа (`ITLab.exe --device-info`), скорость Python.
 3. **Вычитать казахский текст** курса и интерфейса (носитель языка / методист).

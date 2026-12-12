@@ -93,3 +93,26 @@ API: `POST /v1/activate`, `POST /v1/bundle`, `GET /v1/health`; `GET /` — ст�
 
 Персональных данных учеников на сервере **нет**. Делайте бэкап `activation.db` и
 `server.keys`.
+
+## 6. Где развёрнут (с 2026-12-12)
+
+- Адрес: **https://ka7q3x.83-141-106-36.sslip.io** (вписан в `products/it-lab/product.json`).
+  Имя даёт бесплатный DNS sslip.io по IP сервера. Сменится IP — нужен новый адрес и
+  пересборка IT Lab; уже активированные ПК продолжат работать.
+- Сервер `83.141.106.36`, папка `/opt/oiorda-activation` (Docker, контейнер `oiorda-activation`).
+  HTTPS и сертификат даёт общий Caddy этого сервера: блок адреса в конце его Caddyfile.
+- Данные: `/opt/oiorda-activation/data/` — `activation.db` и `server.keys` (права 600).
+  Копия `server.keys` у владельца вне git. Сертификат ключа сервера действует до 12.12.2027.
+- Бэкап базы: `/opt/oiorda-activation/backup.sh` → `data/backups/` (60 дней). В cron пока не включён.
+
+Команды продавца выполняются на сервере внутри контейнера:
+
+```bash
+sudo docker exec oiorda-activation python /srv/activation-server/server.py create \
+     --product 9 --client 12 --school "СОШ №12, Караганда" --seats 25 --expires 2027-06-30
+sudo docker exec oiorda-activation python /srv/activation-server/server.py list
+sudo docker exec oiorda-activation python /srv/activation-server/server.py show КОД
+```
+
+Обновить код сервера: залить `activation-server/` и `product-core/product_core/` в
+`/opt/oiorda-activation/`, затем `cd /opt/oiorda-activation && sudo docker compose up -d --build`.
