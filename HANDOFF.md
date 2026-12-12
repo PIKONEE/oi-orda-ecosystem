@@ -14,12 +14,13 @@
   `store.py` — `%ProgramData%` + DPAPI, `appdata.py` — мост `core.storage`.
 - Исправлены баги ядра: OLENC2-контент не расшифровывался в оболочках; `wmic` в
   Windows 11 ломал Device ID; терялся localStorage (случайный порт).
-- Экран активации: вкладка «QR-код» (камера ПК, jsQR, офлайн) — основной способ; QR для школы делает
-  `activation-server/tools/class-qr.html`. Камеры нет → вкладка «Код класса».
+- Экран активации: только две вкладки — «QR-код» (камера ПК, jsQR, офлайн; основной способ) и «Код класса».
+  Вкладок «Без интернета» и «Лицензия» нет (решение владельца 2026-12-12). QR для школы делает
+  `activation-server/tools/class-qr.html`.
 - Установщик сам ставит Microsoft Edge WebView2, если его нет: скачивает онлайн-установщик Microsoft (~2 МБ);
   автономный `MicrosoftEdgeWebView2RuntimeInstaller.exe` рядом с Setup.exe — без интернета.
-- Установщик: `/CLASSKEY=…`, `class.key` / `class.itlic` рядом с Setup.exe,
-  файлы-запросы `requests\*.itreq` на флешку.
+- Установщик: `/CLASSKEY=…`, `class.key` / `class.itlic` рядом с Setup.exe (запасные пути, в презентации
+  для школ не упоминаются). Файлы-запросы на флешку больше не пишутся.
 - Подробно: `product-core/ECOSYSTEM.md` §6a. Тесты: `cd product-core && python -m pytest -q tests` (18).
 
 ### 2. Сервер активации `activation-server/`

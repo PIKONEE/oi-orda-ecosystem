@@ -85,8 +85,6 @@
   <div class="tabs" id="tabs">
     <button data-p="qr" class="on" data-t="tabQr">QR-код</button>
     <button data-p="code" data-t="tabCode">Код класса</button>
-    <button data-p="offline" data-t="tabOffline">Без интернета</button>
-    <button data-p="lic" data-t="tabLic">Лицензия</button>
   </div>
 
   <!-- 0. QR-код класса с камеры (в QR — тот же код класса) -->
@@ -105,20 +103,7 @@
     <p class="note" data-t="onceNote">Интернет нужен только один раз — дальше программа работает без него до конца срока.</p>
   </div>
 
-  <!-- 2. Без интернета: файл-запрос → пакет лицензий class.itlic -->
-  <div class="pane" id="p-offline">
-    <div class="step"><div class="num">1</div><div>
-      <p data-t="s1">Сохраните файл-запрос этого компьютера на флешку (папка <b>requests</b>).</p>
-      <button class="sec" id="btnReq" data-t="saveReq">Сохранить файл-запрос</button></div></div>
-    <div class="step"><div class="num">2</div><div>
-      <p data-t="s2">Отправьте папку requests поставщику или загрузите её на сайте активации — получите один файл <b>class.itlic</b> на весь класс.</p></div></div>
-    <div class="step"><div class="num">3</div><div>
-      <p data-t="s3">Вставьте флешку с class.itlic и нажмите «Проверить флешку» (или выберите файл).</p>
-      <button id="btnScan" data-t="scan">Проверить флешку</button>
-      <button class="sec" id="btnFile" data-t="pickFile">Выбрать файл лицензий…</button></div></div>
-  </div>
-
-  <!-- 3. Лицензия вручную (поддержка / старые лицензии под Device ID) -->
+  <!-- Лицензия вручную: только старые продукты (лицензия под Device ID), вкладки там скрыты -->
   <div class="pane" id="p-lic">
     <label for="key" data-t="licLbl">Лицензия</label>
     <textarea id="key" autocomplete="off" spellcheck="false" placeholder="OL5-…   /   OL1-…"></textarea>
@@ -317,20 +302,6 @@
     if(k.length < 8){ setMsg(t('emptyLic'),'err'); return; }
     run(B.activate(k));
   });
-  $('btnReq').addEventListener('click', function(){
-    if(busy || !B.saveRequest) return;
-    setBusy(true); setMsg(t('checking'), '', true);
-    B.saveRequest().then(function(r){
-      setBusy(false); r = parse(r) || {};
-      if(r.ok) setMsg(t('saved') + ': ' + r.path, 'ok');
-      else if(r.cancelled) setMsg('');
-      else setMsg(r.msg || 'Ошибка', 'err');
-    }, function(e){ setBusy(false); setMsg(String(e), 'err'); });
-  });
-  $('btnScan').addEventListener('click', function(){
-    run(B.auto().then(function(r){ if(r && !r.ok && (!r.code || r.code === 'none')) r.msg = t('notFound'); return r; }));
-  });
-  $('btnFile').addEventListener('click', function(){ run(B.openFile()); });
 
   function start(bridge){
     if(B) return; B = bridge;
@@ -354,7 +325,7 @@
         setBusy(false);
         if(r.code === 'clock'){ setMsg(t('clock'), 'warn'); return; }
         if(r.code === 'expired'){ setMsg(t('expired'), 'warn'); return; }
-        if(r.code === 'offline'){ showPane('offline'); setMsg(r.msg, 'warn'); return; }
+        if(r.code === 'offline'){ setMsg(r.msg, 'warn'); startCam(); return; }
         if(r.code && r.code !== 'none'){ setMsg(r.msg, 'err'); return; }
         setMsg(''); startCam();
       }, function(){ setBusy(false); setMsg(''); startCam(); });

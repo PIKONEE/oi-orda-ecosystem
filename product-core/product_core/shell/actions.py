@@ -165,8 +165,7 @@ def setup_activate(base: str, cfg: config_mod.ProductConfig, argv) -> int:
     1) сохраняет код класса (из /CLASSKEY= или class.key рядом с Setup.exe);
     2) ставит лицензию из class.itlic рядом с Setup.exe (класс без интернета);
     3) пробует онлайн-активацию кодом класса;
-    4) если не вышло — кладёт файл-запрос в <папка Setup>\\requests\\ (для пакетной
-       активации через флешку).
+    Не вышло — ничего не пишем: программа активируется при первом запуске (QR-код / код класса).
     Всегда возвращает 0 — установку не роняем.
     """
     src = (_arg(argv, "--src") or "").strip().strip('"')
@@ -190,16 +189,6 @@ def setup_activate(base: str, cfg: config_mod.ProductConfig, argv) -> int:
         extra = [src] if src and os.path.isdir(src) else []
         res = license_v5.auto_activate(extra_dirs=extra, online=True)
         log(f"результат: {res.get('how')} ok={res.get('ok')} {res.get('msg')}")
-        if not res.get("ok") and extra:
-            try:
-                p = license_v5.write_request(os.path.join(src, "requests"))
-                log(f"файл-запрос: {p}")
-            except Exception as e:
-                log(f"файл-запрос не записан: {e}")
-            try:   # копия запроса в хранилище — её можно забрать позже
-                license_v5.write_request(os.path.join(store.store_dir(cfg.slug), "requests"))
-            except Exception:
-                pass
     except Exception as e:
         logging.exception("setup-activate")
         log(f"ошибка: {e}")
