@@ -14,6 +14,8 @@
   `store.py` — `%ProgramData%` + DPAPI, `appdata.py` — мост `core.storage`.
 - Исправлены баги ядра: OLENC2-контент не расшифровывался в оболочках; `wmic` в
   Windows 11 ломал Device ID; терялся localStorage (случайный порт).
+- Экран активации: вкладка «QR-код» (камера ПК, jsQR, офлайн) — основной способ; QR для школы делает
+  `activation-server/tools/class-qr.html`. Камеры нет → вкладка «Код класса».
 - Установщик: `/CLASSKEY=…`, `class.key` / `class.itlic` рядом с Setup.exe,
   файлы-запросы `requests\*.itreq` на флешку.
 - Подробно: `product-core/ECOSYSTEM.md` §6a. Тесты: `cd product-core && python -m pytest -q tests` (18).

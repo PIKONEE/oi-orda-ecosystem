@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Активация</title>
 <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+<script src="jsQR.js"></script>
 <style>
   :root{--bg1:#0b0e12;--bg2:#13171c;--accent:#29b2db;--accent2:#1d97c2;
         --ok:#22c55e;--err:#ef4444;--warn:#f59e0b;--muted:#94a3b8;--line:rgba(255,255,255,.08);}
@@ -65,6 +66,11 @@
   .device .val{margin-top:6px;font-family:'Consolas',monospace;font-size:18px;letter-spacing:3px;
                color:#fff;-webkit-user-select:text;user-select:text;}
   .device .hint{margin-top:6px;font-size:12px;color:var(--muted);}
+  .cam{position:relative;width:100%;aspect-ratio:4/3;border-radius:14px;overflow:hidden;
+       background:#000;border:1px solid var(--line);}
+  .cam video{width:100%;height:100%;object-fit:cover;display:block;transform:scaleX(-1);}
+  .cam .frame{position:absolute;inset:16%;border:3px solid var(--accent);border-radius:14px;
+       box-shadow:0 0 0 9999px rgba(0,0,0,.35);pointer-events:none;}
   .hidden{display:none!important;}
 </style>
 </head>
@@ -76,13 +82,21 @@
   <p class="sub" id="sub" data-t="sub">Введите код класса, который выдал поставщик</p>
 
   <div class="tabs" id="tabs">
-    <button data-p="code" class="on" data-t="tabCode">Код класса</button>
+    <button data-p="qr" class="on" data-t="tabQr">QR-код</button>
+    <button data-p="code" data-t="tabCode">Код класса</button>
     <button data-p="offline" data-t="tabOffline">Без интернета</button>
     <button data-p="lic" data-t="tabLic">Лицензия</button>
   </div>
 
+  <!-- 0. QR-код класса с камеры (в QR — тот же код класса) -->
+  <div class="pane on" id="p-qr">
+    <div class="cam"><video id="vid" muted playsinline></video><div class="frame"></div></div>
+    <p class="note" data-t="qrHint">Покажите QR-код камере</p>
+    <button id="camBtn" class="hidden" data-t="camRetry">Сканировать снова</button>
+  </div>
+
   <!-- 1. Код класса (онлайн, один раз) -->
-  <div class="pane on" id="p-code">
+  <div class="pane" id="p-code">
     <label for="code" data-t="codeLbl">Код класса</label>
     <input id="code" class="code" maxlength="29" autocomplete="off" spellcheck="false"
            placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX">
@@ -122,7 +136,10 @@
 <script>
 (function(){
   var T = {
-    ru:{title:'Активация программы',sub:'Введите код класса, который выдал поставщик',
+    ru:{title:'Активация программы',sub:'Покажите QR-код камере или введите код класса',
+        tabQr:'QR-код',qrHint:'Покажите QR-код камере',camRetry:'Сканировать снова',
+        noCam:'Камера не найдена. Введите код класса.',camDenied:'Нет доступа к камере. Введите код класса.',
+        qrBad:'Это не QR-код класса',
         subLegacy:'Вставьте лицензию для этого устройства',
         tabCode:'Код класса',tabOffline:'Без интернета',tabLic:'Лицензия',codeLbl:'Код класса',
         activate:'Активировать',onceNote:'Интернет нужен только один раз — дальше программа работает без него до конца срока.',
@@ -140,7 +157,10 @@
         bridge:'Подождите секунду…',saved:'Файл-запрос сохранён',
         clock:'На компьютере неверная дата. Установите правильную дату и время и перезапустите программу.',
         expired:'Срок действия лицензии истёк. Введите новый код класса для продления.'},
-    kz:{title:'Бағдарламаны белсендіру',sub:'Жеткізуші берген сынып кодын енгізіңіз',
+    kz:{title:'Бағдарламаны белсендіру',sub:'QR-кодты камераға көрсетіңіз немесе сынып кодын енгізіңіз',
+        tabQr:'QR-код',qrHint:'QR-кодты камераға көрсетіңіз',camRetry:'Қайта сканерлеу',
+        noCam:'Камера табылмады. Сынып кодын енгізіңіз.',camDenied:'Камераға рұқсат жоқ. Сынып кодын енгізіңіз.',
+        qrBad:'Бұл сынып коды емес',
         subLegacy:'Осы құрылғыға арналған лицензияны қойыңыз',
         tabCode:'Сынып коды',tabOffline:'Интернетсіз',tabLic:'Лицензия',codeLbl:'Сынып коды',
         activate:'Белсендіру',onceNote:'Интернет тек бір рет қажет — одан әрі бағдарлама мерзім соңына дейін онсыз жұмыс істейді.',
@@ -159,7 +179,7 @@
         clock:'Компьютердегі күн қате. Дұрыс күн мен уақытты орнатып, бағдарламаны қайта іске қосыңыз.',
         expired:'Лицензия мерзімі аяқталды. Ұзарту үшін жаңа сынып кодын енгізіңіз.'}
   };
-  var lang = 'ru', legacy = false, busy = false;
+  var lang = 'ru', legacy = false, busy = false, pane = 'qr';
   try{ lang = localStorage.getItem('oi-lang') || 'ru'; }catch(e){}
   function t(k){ return (T[lang]&&T[lang][k]) || T.ru[k] || k; }
   function $(id){ return document.getElementById(id); }
@@ -179,6 +199,7 @@
   }
   function setBusy(b){ busy = b; document.querySelectorAll('.pane button').forEach(function(x){ x.disabled = b; }); }
   function showPane(p){
+    pane = p; if(p !== 'qr') stopCam();
     document.querySelectorAll('#tabs button').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-p') === p); });
     document.querySelectorAll('.pane').forEach(function(el){ el.classList.toggle('on', el.id === 'p-' + p); });
     setMsg('');
@@ -225,6 +246,7 @@
     if(r && r.ok){ setMsg(r.msg, 'ok'); setBusy(true); return; }   // оболочка сама откроет контент
     if(r && r.cancelled){ setMsg(''); return; }
     setMsg((r && r.msg) || 'Ошибка', 'err');
+    if(pane === 'qr') $('camBtn').classList.remove('hidden');
   }
   function run(p){ if(busy) return; setBusy(true); setMsg(t('checking'), '', true); p.then(done, function(e){ done({ok:false,msg:String(e)}); }); }
 
@@ -242,6 +264,48 @@
   }
   code.addEventListener('keydown', function(e){ if(e.key === 'Enter'){ e.preventDefault(); activateCode(); } });
   $('btnCode').addEventListener('click', activateCode);
+
+  // ── QR с камеры: в QR лежит тот же код класса ──
+  var stream = null, raf = 0, lastScan = 0, lastBad = 0;
+  var cv = document.createElement('canvas'), cx = cv.getContext('2d', {willReadFrequently:true});
+  function stopCam(){
+    if(raf) cancelAnimationFrame(raf); raf = 0;
+    if(stream){ stream.getTracks().forEach(function(tr){ tr.stop(); }); stream = null; }
+    $('vid').srcObject = null;
+  }
+  function camFail(k){ stopCam(); showPane('code'); setMsg(t(k), 'warn'); }
+  function startCam(){
+    if(stream || busy || pane !== 'qr') return;
+    $('camBtn').classList.add('hidden');
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof jsQR !== 'function'){ camFail('noCam'); return; }
+    navigator.mediaDevices.getUserMedia({video:{width:{ideal:1280},height:{ideal:720}}, audio:false}).then(function(s){
+      if(pane !== 'qr' || stream){ s.getTracks().forEach(function(tr){ tr.stop(); }); return; }
+      stream = s; var v = $('vid'); v.srcObject = s; v.play().catch(function(){});
+      raf = requestAnimationFrame(tick);
+    }, function(e){ camFail(e && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? 'camDenied' : 'noCam'); });
+  }
+  function tick(ts){
+    raf = requestAnimationFrame(tick);
+    var v = $('vid');
+    if(busy || v.readyState < 2 || !v.videoWidth || ts - lastScan < 150) return;
+    lastScan = ts;
+    var k = Math.min(1, 800 / v.videoWidth);
+    cv.width = Math.round(v.videoWidth * k); cv.height = Math.round(v.videoHeight * k);
+    cx.drawImage(v, 0, 0, cv.width, cv.height);
+    var r = jsQR(cx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, {inversionAttempts:'attemptBoth'});
+    if(r && r.data) onQr(r.data, ts);
+  }
+  function onQr(text, ts){
+    var m = String(text).toUpperCase().match(/(?:[0-9A-HJKMNP-TV-Z]{4}-?){5}[0-9A-HJKMNP-TV-Z]{4}/);
+    if(!m){ if(ts - lastBad > 2000){ lastBad = ts; setMsg(t('qrBad'), 'err'); } return; }
+    stopCam();
+    code.value = m[0].replace(/-/g,'').replace(/(.{4})(?=.)/g,'$1-');
+    run(B.activate(code.value));
+  }
+  $('camBtn').addEventListener('click', function(){ setMsg(''); startCam(); });
+  document.querySelectorAll('#tabs button').forEach(function(b){
+    b.addEventListener('click', function(){ if(!busy && pane === 'qr' && B && !legacy) startCam(); });
+  });
 
   $('btnLic').addEventListener('click', function(){
     var k = ($('key').value||'').trim();
@@ -287,8 +351,8 @@
         if(r.code === 'expired'){ setMsg(t('expired'), 'warn'); return; }
         if(r.code === 'offline'){ showPane('offline'); setMsg(r.msg, 'warn'); return; }
         if(r.code && r.code !== 'none'){ setMsg(r.msg, 'err'); return; }
-        setMsg('');
-      }, function(){ setBusy(false); setMsg(''); });
+        setMsg(''); startCam();
+      }, function(){ setBusy(false); setMsg(''); startCam(); });
     });
   }
   applyLang();

@@ -288,6 +288,31 @@ class Api:
             logging.exception("Ошибка перехода к контенту")
 
 
+def _allow_camera(window):
+    """Камера для QR-кода на экране активации: разрешаем без всплывающего окна WebView2.
+    Только камера и только один раз на окно; остальные разрешения — как по умолчанию."""
+    if getattr(window, "_oi_cam", False):
+        return
+    try:
+        from System import Action
+        form = window.native
+
+        def attach():
+            from Microsoft.Web.WebView2.Core import (
+                CoreWebView2PermissionKind as Kind, CoreWebView2PermissionState as State)
+
+            def on_perm(_sender, args):
+                if args.PermissionKind == Kind.Camera:
+                    args.State = State.Allow
+
+            form.browser.webview.CoreWebView2.PermissionRequested += on_perm
+
+        form.Invoke(Action(attach))
+        window._oi_cam = True
+    except Exception:
+        logging.exception("Не удалось разрешить камеру для QR")
+
+
 def run(entry_file: str) -> int:
     base = common.base_dir(entry_file)
     cfg = config_mod.load(base)
@@ -318,6 +343,7 @@ def run(entry_file: str) -> int:
     api._window = window
 
     def on_loaded():
+        _allow_camera(window)
         try:
             window.evaluate_js(_SHIM_JS)
             if cfg.anti_copy:
